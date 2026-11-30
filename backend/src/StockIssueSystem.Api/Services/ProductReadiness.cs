@@ -4,6 +4,10 @@ namespace StockIssueSystem.Api.Services;
 
 public static class ProductReadiness
 {
+    public static string? ValidateForIssue(Product product) => product.PendingOpeningQty > 0
+        ? $"สินค้า {product.ProductId} ({product.ProductName}) มียอดรอต้นทุน {product.PendingOpeningQty} {product.IssueUnit} ยังไม่อนุญาตให้เบิก กรุณายืนยันต้นทุนยอดยกมาก่อน"
+        : Validate(product);
+
     public static string? Validate(Product product)
     {
         var missing = new List<string>();

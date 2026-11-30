@@ -55,7 +55,8 @@ public sealed class DashboardController(AppDbContext dbContext) : ControllerBase
                 MinQty = row.Product == null || row.Product.MinQty < 0
                     ? DefaultLowStockThreshold
                     : row.Product.MinQty,
-                Status = "ใกล้หมด",
+                PendingOpeningQty = row.Product?.PendingOpeningQty ?? 0,
+                Status = (row.Product?.PendingOpeningQty ?? 0) > 0 ? "ไม่พร้อมเบิก" : "ใกล้หมด",
                 LastUpdate = row.Balance.LastUpdate,
             })
             .ToList();
@@ -74,7 +75,8 @@ public sealed class DashboardController(AppDbContext dbContext) : ControllerBase
                 MinQty = row.Product == null || row.Product.MinQty < 0
                     ? DefaultLowStockThreshold
                     : row.Product.MinQty,
-                Status = "สินค้าหมด",
+                PendingOpeningQty = row.Product?.PendingOpeningQty ?? 0,
+                Status = (row.Product?.PendingOpeningQty ?? 0) > 0 ? "ไม่พร้อมเบิก" : "สินค้าหมด",
                 LastUpdate = row.Balance.LastUpdate,
             })
             .ToList();

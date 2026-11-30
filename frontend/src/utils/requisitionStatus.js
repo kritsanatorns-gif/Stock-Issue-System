@@ -10,7 +10,7 @@ export function isPartiallyAllowedRequisition(row) {
 export function getRequisitionStatusLabel(row) {
   const statusId = Number(row.statusId ?? row.StatusId)
   const partial = isPartiallyAllowedRequisition(row)
-  const label = ({ 10: 'รออนุมัติ', 6: 'รอจัดของ', 8: 'ค้าง', 7: 'ได้ของครบ', 9: 'ไม่ให้เบิก' })[statusId]
+  const label = ({ 10: 'รออนุมัติ', 6: 'รอจัดของ', 8: 'ค้าง', 7: 'ได้ของครบ', 9: 'ไม่อนุมัติ' })[statusId]
     ?? row.status ?? row.Status ?? ''
   if (!partial) return label
   const backlog = (row.items ?? row.Items ?? []).reduce((sum, item) =>

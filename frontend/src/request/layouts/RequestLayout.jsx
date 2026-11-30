@@ -46,7 +46,7 @@ function getInitials(name) {
 function getNotificationMeta(statusId) {
   if (statusId === 6) return { label: 'HR อนุมัติคำขอแล้ว รอจัดของ', color: 'info' }
   if (statusId === 7) return { label: 'คำขอเสร็จสิ้นแล้ว ตรวจสอบยอดจ่ายในรายละเอียด', color: 'success' }
-  if (statusId === 9) return { label: 'HR ไม่อนุญาตให้เบิก ตรวจสอบเหตุผลในรายละเอียด', color: 'error' }
+  if (statusId === 9) return { label: 'HR ไม่อนุมัติ ตรวจสอบเหตุผลในรายละเอียด', color: 'error' }
   if (statusId === 8) return { label: 'HR จ่ายสินค้าแล้วบางส่วน มีรายการค้าง', color: 'warning' }
   return null
 }

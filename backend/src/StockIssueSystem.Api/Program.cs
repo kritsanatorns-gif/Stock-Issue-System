@@ -928,7 +928,7 @@ static async Task EnsureRequisitionWorkflow(WebApplication app)
     await UpsertStatus(dbContext, RequisitionStatuses.Pending, "รอจัดของ", "Requisition", 6);
     await UpsertStatus(dbContext, RequisitionStatuses.Approved, "ได้ของครบ", "Requisition", 7);
     await UpsertStatus(dbContext, RequisitionStatuses.Backlog, "ค้าง", "Requisition", 8);
-    await UpsertStatus(dbContext, RequisitionStatuses.Rejected, "ไม่ให้เบิก", "Requisition", 9);
+    await UpsertStatus(dbContext, RequisitionStatuses.Rejected, "ไม่อนุมัติ", "Requisition", 9);
     await dbContext.SaveChangesAsync();
 }
 

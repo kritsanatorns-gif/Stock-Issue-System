@@ -235,7 +235,6 @@ function AppTable({
         }}
       >
         <Table
-          stickyHeader
           size="small"
           sx={{
             tableLayout: 'fixed',
@@ -249,7 +248,7 @@ function AppTable({
             },
           }}
         >
-          <TableHead>
+          <TableHead sx={{ position: 'sticky', top: 0, zIndex: 3 }}>
             <TableRow>
               {expandable ? (
                 <TableCell

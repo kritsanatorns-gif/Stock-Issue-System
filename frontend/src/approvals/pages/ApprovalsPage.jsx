@@ -350,10 +350,10 @@ function ApprovalsPage() {
       },
       icon: 'question',
       showCancelButton: true,
-      text: deniedSelection.length ? `จ่ายสินค้า ${items.filter((item) => !item.denied).length} รายการ และไม่ให้เบิก ${deniedSelection.length} รายการ โดยใช้หมายเหตุรายการเป็นเหตุผล ส่วนที่เหลือเก็บเป็นยอดค้าง` : willBacklog
+      text: deniedSelection.length ? `จ่ายสินค้า ${items.filter((item) => !item.denied).length} รายการ และไม่อนุมัติ ${deniedSelection.length} รายการ โดยใช้หมายเหตุรายการเป็นเหตุผล ส่วนที่เหลือเก็บเป็นยอดค้าง` : willBacklog
         ? 'ระบบจะตัดสต๊อกตามจำนวนที่จ่ายจริง และเก็บยอดที่เหลือไว้ในรายการค้างเพื่อกลับมาจ่ายต่อภายหลัง'
         : 'ระบบจะตัดสต๊อกและเปลี่ยนสถานะคำขอเป็นได้ของครบ',
-      title: deniedSelection.length ? 'ยืนยันบันทึกการจ่ายและไม่ให้เบิก' : willBacklog ? 'ยืนยันจ่ายบางส่วน' : 'ยืนยันจ่ายครบ',
+      title: deniedSelection.length ? 'ยืนยันบันทึกการจ่ายและไม่อนุมัติ' : willBacklog ? 'ยืนยันจ่ายบางส่วน' : 'ยืนยันจ่ายครบ',
     })
 
     if (!result.isConfirmed) {
@@ -373,7 +373,7 @@ function ApprovalsPage() {
       await loadRows()
       window.dispatchEvent(new CustomEvent('stock-issue:requisition-updated'))
       setDeniedSelection([])
-      await Swal.fire('สำเร็จ', 'บันทึกรายการจ่ายและรายการไม่ให้เบิกแล้ว', 'success')
+      await Swal.fire('สำเร็จ', 'บันทึกรายการจ่ายและรายการไม่อนุมัติแล้ว', 'success')
       window.location.reload()
     } catch (error) {
       Swal.fire('ไม่สำเร็จ', error?.response?.data ?? 'บันทึกการจ่ายสินค้าไม่สำเร็จ', 'error')
@@ -428,14 +428,14 @@ function ApprovalsPage() {
     const result = await Swal.fire({
       cancelButtonText: 'ยกเลิก',
       confirmButtonColor: '#dc2626',
-      confirmButtonText: 'ไม่ให้เบิก',
+      confirmButtonText: 'ไม่อนุมัติ',
       customClass: {
         container: 'stock-swal-container',
       },
       icon: 'warning',
       showCancelButton: true,
       text: 'ใช้กรณีไม่อนุมัติให้เบิกใบนี้ ระบบจะไม่ตัดสต๊อก และจะไม่เก็บเป็นงานค้าง',
-      title: 'ยืนยันไม่ให้เบิก',
+      title: 'ยืนยันไม่อนุมัติ',
     })
 
     if (!result.isConfirmed) {
@@ -457,7 +457,7 @@ function ApprovalsPage() {
           container: 'stock-swal-container',
         },
         icon: 'success',
-        text: 'บันทึกสถานะไม่ให้เบิกแล้ว',
+        text: 'บันทึกสถานะไม่อนุมัติแล้ว',
         title: 'สำเร็จ',
       })
       window.location.reload()
@@ -467,7 +467,7 @@ function ApprovalsPage() {
           container: 'stock-swal-container',
         },
         icon: 'error',
-        text: error?.response?.data ?? 'ไม่สามารถบันทึกสถานะไม่ให้เบิกได้',
+        text: error?.response?.data ?? 'ไม่สามารถบันทึกสถานะไม่อนุมัติได้',
         title: 'ไม่สำเร็จ',
       })
     }
@@ -566,14 +566,14 @@ function ApprovalsPage() {
     if (!selectedRow || savingDenials || item.backlogQty <= 0 || Number(item.fulfilledQty ?? 0) > 0) return
     const headerId = selectedRow.headerId
     const result = await Swal.fire({
-      title: 'ยืนยันไม่ให้เบิกสินค้า',
+      title: 'ยืนยันไม่อนุมัติสินค้า',
       text: `สินค้า “${item.productName}” จำนวน ${item.backlogQty} ${item.unit}`,
       input: 'textarea',
-      inputLabel: 'หมายเหตุไม่ให้เบิก (ถ้ามี)',
-      inputPlaceholder: 'ระบุเหตุผลที่ไม่ให้เบิกสินค้า',
+      inputLabel: 'หมายเหตุไม่อนุมัติ (ถ้ามี)',
+      inputPlaceholder: 'ระบุเหตุผลที่ไม่อนุมัติสินค้า',
       icon: 'warning',
       showCancelButton: true,
-      confirmButtonText: 'บันทึกไม่ให้เบิก',
+      confirmButtonText: 'บันทึกไม่อนุมัติ',
       cancelButtonText: 'ยกเลิก',
       customClass: { container: 'stock-swal-container' },
     })
@@ -617,7 +617,7 @@ function ApprovalsPage() {
       searchable: false,
       sortable: false,
       render: (row) => row.deniedQty > 0 ? (
-        <Chip title={row.denyRemark || undefined} label="ไม่อนุญาตให้เบิก" size="small" sx={{ bgcolor: '#f1f5f9', color: '#475569', fontSize: 12 }} />
+        <Chip title={row.denyRemark || undefined} label="ไม่อนุมัติ" size="small" sx={{ bgcolor: '#f1f5f9', color: '#475569', fontSize: 12 }} />
       ) : row.fulfilledQty > 0 && row.backlogQty <= 0 ? (
         <Chip label="เบิกแล้ว" size="small" sx={{ bgcolor: '#f0fdf4', color: '#15803d', fontSize: 12 }} />
       ) : (
@@ -627,7 +627,7 @@ function ApprovalsPage() {
           size="small"
           variant="outlined"
           onClick={() => handleDenyItem(row)}
-        >ไม่ให้เบิก</Button>
+        >ไม่อนุมัติ</Button>
       ),
     },
     { key: 'code', label: 'รหัสสินค้า', width: 175, headerNoWrap: true },
@@ -909,7 +909,7 @@ function ApprovalsPage() {
                   { label: 'ขอทั้งหมด', value: selectedProgress.requested, color: '#eff6ff', border: '#bfdbfe' },
                   { label: 'จ่ายแล้ว', value: selectedProgress.fulfilled, color: '#f0fdf4', border: '#bbf7d0' },
                   { label: 'ยังค้าง', value: selectedProgress.backlog, color: '#fff7ed', border: '#fed7aa' },
-                  { label: 'ไม่ให้เบิก', value: selectedProgress.denied, color: '#fef2f2', border: '#fecaca' },
+                  { label: 'ไม่อนุมัติ', value: selectedProgress.denied, color: '#fef2f2', border: '#fecaca' },
                   { label: 'จ่ายรอบนี้', value: selectedProgress.issueNow, color: '#f5f3ff', border: '#ddd6fe' },
                 ].map((progress) => (
                   <Grid key={progress.label} size={{ xs: 6, md: 2.4 }}>
@@ -953,7 +953,7 @@ function ApprovalsPage() {
             ยังไม่จ่าย
           </Button>
           <Button disabled={savingDenials || selectedRow?.statusId === 8 || selectedProgress.backlog === 0 || deniedSelection.length > 0} color="error" startIcon={<Ban size={18} />} variant="outlined" onClick={handleDeny}>
-            ไม่ให้เบิก
+            ไม่อนุมัติ
           </Button>
           <Button disabled={savingDenials} startIcon={<CheckCircle2 size={18} />} variant="contained" onClick={handleApprove}>
             {selectedProgress.backlog === 0 ? 'เสร็จสิ้น / ปิดรายการ' : selectedRow?.statusId === 10 ? 'อนุมัติคำขอเบิก' : 'บันทึกการจ่ายสินค้า'}
