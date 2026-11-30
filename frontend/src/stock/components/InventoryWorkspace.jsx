@@ -36,6 +36,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { memo, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { getStockReceiveError } from '../../utils/stockReceiveError'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import Swal from 'sweetalert2'
@@ -116,9 +117,10 @@ const getThailandTimeInputValue = () => {
 function normalizeDepartmentRow(row) {
   return {
     code: String(row.departmentId ?? row.DepartmentId ?? ''),
-    divisionName: row.divisionName ?? row.DivisionName ?? '',
+    divisionName: String(row.divisionName ?? row.DivisionName ?? '').trim(),
+    unitRef: String(row.unitRef ?? row.UnitRef ?? '').trim(),
     id: row.departmentId ?? row.DepartmentId ?? '',
-    name: row.departmentName ?? row.DepartmentName ?? '',
+    name: String(row.departmentName ?? row.DepartmentName ?? '').trim(),
     status: Number(row.departmentStatus ?? row.DepartmentStatus ?? 1),
   }
 }
@@ -144,6 +146,7 @@ function normalizeProductRow(row) {
     receiveUnit: row.receiveUnit ?? row.ReceiveUnit ?? unit,
     requestQty: Number(row.requestQty ?? row.RequestQty ?? 1),
     stockQty: Number(row.stockQty ?? row.StockQty ?? 0),
+    pendingOpeningQty: Number(row.pendingOpeningQty ?? row.PendingOpeningQty ?? 0),
     status: String(row.status ?? row.Status ?? 'Active').trim(),
   }
 }
@@ -227,12 +230,14 @@ const pageConfig = {
 }
 
 const stockStatusOptions = [
+  { label: 'ไม่พร้อมเบิก', value: 'pending-cost' },
   { label: 'พร้อมเบิก', value: 'available' },
   { label: 'ใกล้หมด', value: 'low' },
   { label: 'หมด', value: 'out' },
 ]
 
 function getStockStatusValue(item) {
+  if (item.pendingOpeningQty > 0) return 'pending-cost'
   if (Number(item.stockQty) <= 0) {
     return 'out'
   }
@@ -473,20 +478,28 @@ function InventoryWorkspace({ mode }) {
     setIssueDepartmentCode(department.code)
   }
 
-  const selectRequesterDepartment = async (departmentName, divisionName = '') => {
+  const selectRequesterDepartment = async (departmentName, divisionName = '', unitRef = '') => {
     const normalizedDepartment = String(departmentName ?? '').trim()
     if (!normalizedDepartment) {
       clearIssueDepartment()
       return
     }
 
-    const department = departmentOptions.find(
-      (item) => item.code === normalizedDepartment || item.name === normalizedDepartment,
-    )
+    // HR ใช้ Division เป็นแผนก และ Department เป็นฝ่าย ต้องจับคู่สังกัดทั้งหมด
+    const normalizedDivision = String(divisionName ?? '').trim()
+    const normalizedUnitRef = String(unitRef ?? '').trim()
+    const candidates = departmentOptions.filter((item) =>
+      (item.code === normalizedDepartment || item.name === normalizedDepartment)
+      && (!normalizedDivision || item.divisionName === normalizedDivision))
+    const department = candidates.find((item) => normalizedUnitRef && item.unitRef === normalizedUnitRef)
+      ?? candidates.find((item) => !item.unitRef)
+      ?? candidates[0]
 
     if (department) {
       setPendingDepartmentToCreate('')
       selectIssueDepartment(department)
+      // ใช้ฝ่ายจากข้อมูลพนักงาน HR เป็นหลัก ไม่ให้ข้อมูลแผนกเดิมเขียนทับ
+      setIssueDivision(String(divisionName ?? '').trim() || department.divisionName || '')
       return
     }
 
@@ -551,6 +564,7 @@ function InventoryWorkspace({ mode }) {
       await selectRequesterDepartment(
         requester.division ?? requester.Division ?? '',
         requester.department ?? requester.Department ?? '',
+        requester.unitRef ?? requester.UnitRef ?? '',
       )
       setRequesterName(String(requester.name ?? requester.Name ?? '').trim())
       setRequesterUnitRef(String(requester.unitRef ?? requester.UnitRef ?? '').trim())
@@ -663,7 +677,7 @@ function InventoryWorkspace({ mode }) {
   }, [mode])
 
   const handleOpenReceiveDialog = useCallback((item) => {
-    const existingItem = selectedItems.find((selected) => selected.id === item.id)
+    const existingItem = (useInventoryDraftStore.getState().selectedItemsByMode[mode] ?? []).find((selected) => selected.id === item.id)
 
     const draftItem = existingItem ? { ...existingItem } : createSelectedItem(item)
 
@@ -671,7 +685,7 @@ function InventoryWorkspace({ mode }) {
       ...draftItem,
       conversionQty: getDisplayConversionQty(draftItem),
     })
-  }, [selectedItems, createSelectedItem])
+  }, [mode, createSelectedItem])
 
   const handleReceiveDraftChange = (field, value) => {
     const nextValue = field === 'requestQty' || field === 'bonusQty' || field === 'conversionQty'
@@ -957,7 +971,7 @@ function InventoryWorkspace({ mode }) {
     && (mode !== 'issue' || requesterName.trim())
     && (mode !== 'issue' || !isIssueUrgent || issueUrgentRemark.trim())
     && (mode !== 'receive' || Boolean(receiveSupplierId))
-    && (mode !== 'receive' || Boolean(receiveDate))
+    && (mode !== 'receive' || (Boolean(receiveDate) && receiveDate <= getThailandTodayInputValue()))
     && (mode === 'issue'
       || selectedItems.every(
         (item) =>
@@ -969,11 +983,16 @@ function InventoryWorkspace({ mode }) {
       ))
 
   const handleToggleItem = useCallback((item) => {
+    if (mode !== 'receive' && item.pendingOpeningQty > 0) {
+      Swal.fire('ยังเบิกไม่ได้', `สินค้านี้มียอดรอต้นทุน ${item.pendingOpeningQty} ${item.issueUnit} กรุณายืนยันต้นทุนยอดยกมาก่อน`, 'warning')
+      return
+    }
     if (mode === 'receive') {
       handleOpenReceiveDialog(item)
       return
     }
 
+    const selectedItems = useInventoryDraftStore.getState().selectedItemsByMode[mode] ?? []
     const isAlreadySelected = selectedItems.some((selected) => selected.id === item.id)
     if (!isAlreadySelected && selectedItems.length >= MAX_ISSUE_ITEMS_PER_REQUEST) {
       Swal.fire(
@@ -990,10 +1009,10 @@ function InventoryWorkspace({ mode }) {
           return current.filter((selected) => selected.id !== item.id)
         }
 
-        return [...current, createSelectedItem(item)]
+        return [createSelectedItem(item), ...current]
       },
     )
-  }, [mode, handleOpenReceiveDialog, selectedItems, setSelectedItems, createSelectedItem])
+  }, [mode, handleOpenReceiveDialog, setSelectedItems, createSelectedItem])
 
   const handleSaveScanQueue = () => {
     const scanCode = normalizeBarcodeInput(scanText).trim()
@@ -1270,13 +1289,13 @@ function InventoryWorkspace({ mode }) {
     }
 
     setSelectedItems((current) => [
-      ...current.filter((item) => item.id !== newItem.id),
       {
         ...newItem,
         requestQty: toPositiveNumber(newItem.requestQty) || 1,
         unit: newItem.receiveUnit,
         unitCost: newItem.costLot,
       },
+      ...current.filter((item) => item.id !== newItem.id),
     ])
 
     setIsProductDialogOpen(false)
@@ -1291,7 +1310,7 @@ function InventoryWorkspace({ mode }) {
     createdAt: createdAt.toISOString(),
     // StockHeader.Department เก็บฝ่าย, StockHeader.Division เก็บแผนก
     department: mode === 'issue'
-      ? (departmentOptions.find((item) => item.name === issueDepartment.trim())?.divisionName ?? issueDivision)
+      ? issueDivision.trim()
       : '',
     division: mode === 'issue' ? issueDepartment.trim() : '',
     documentNo,
@@ -1319,6 +1338,10 @@ function InventoryWorkspace({ mode }) {
   })
 
   const handleSubmitTransaction = async () => {
+    if (mode === 'receive' && receiveDate > getThailandTodayInputValue()) {
+      toast.error('วันที่รับเข้าต้องไม่เกินวันนี้')
+      return
+    }
     if (mode === 'issue' && !issueRequestType) {
       await Swal.fire({
         title: 'กรุณาเลือกประเภทการเบิก',
@@ -1346,7 +1369,7 @@ function InventoryWorkspace({ mode }) {
       0,
     )
     const transactionDate = mode === 'receive'
-      ? new Date(`${receiveDate}T${getThailandTimeInputValue()}:00`)
+      ? new Date(`${receiveDate}T${getThailandTimeInputValue()}:00+07:00`)
       : now
     const transactionPayload = {
       ...createTransactionPayload(documentNo, transactionDate),
@@ -1375,10 +1398,10 @@ function InventoryWorkspace({ mode }) {
           },
           confirmButtonText: 'ตกลง',
         })
-      } catch {
+      } catch (error) {
         await Swal.fire({
           title: 'ไม่สำเร็จ',
-          text: 'บันทึกรับเข้าหรืออัปโหลดรูปไม่สำเร็จ รายการยังอยู่ กรุณาตรวจสอบ Backend API แล้วลองใหม่',
+          text: `${getStockReceiveError(error)} รายการที่กรอกยังอยู่ในหน้าจอ`,
           icon: 'error',
           customClass: {
             container: 'stock-swal-container',
@@ -1403,7 +1426,7 @@ function InventoryWorkspace({ mode }) {
       await savePendingDepartment()
 
       const savedRequest = await createRequisition({
-        department: departmentOptions.find((item) => item.name === issueDepartment.trim())?.divisionName ?? issueDivision,
+        department: issueDivision.trim(),
         division: issueDepartment.trim(),
         employeeId: Number(requesterEmployeeId),
         isUrgent: isIssueUrgent,
@@ -1768,7 +1791,7 @@ function InventoryWorkspace({ mode }) {
 
         <Grid className="inventory-workspace__side-column" size={{ xs: 12, lg: 5 }}>
           <Stack spacing={2}>
-            <Card className="inventory-workspace__panel-card" elevation={0}>
+            <Card className="inventory-workspace__panel-card" elevation={0} sx={{ overflow: 'visible' }}>
               <CardContent sx={{ p: 2 }}>
                 <Stack spacing={1.5}>
                   <Stack className="inventory-workspace__selected-header" direction="row">
@@ -1864,8 +1887,12 @@ function InventoryWorkspace({ mode }) {
                           label="วันที่รับเข้า"
                           size="small"
                           value={receiveDate}
+                          max={getThailandTodayInputValue()}
+                          error={receiveDate > getThailandTodayInputValue()}
                           onChange={setReceiveDate}
-                          helperText="ใช้แสดงในรายงานและประวัติรับเข้า"
+                          helperText={receiveDate > getThailandTodayInputValue()
+                            ? 'วันที่รับเข้าต้องไม่เกินวันนี้'
+                            : 'เลือกวันที่รับเข้าได้ถึงวันนี้'}
                         />
                       </Grid>
                       <Grid size={{ xs: 12, sm: 2 }}>
@@ -1959,14 +1986,14 @@ function InventoryWorkspace({ mode }) {
                       )}
                     </Stack>
                   ) : (
-                    <AppTable
+                    <SelectedIssueTable
                       columns={selectedTableColumns}
                       initialRowsPerPage={25}
                       maxHeight={420}
                       noDataText={config.emptyText}
                       rowKey="id"
                       rows={selectedItems}
-                      rowsPerPageOptions={[10, 25]}
+                      rowsPerPageOptions={ISSUE_PAGE_SIZES}
                       showColumnFilters={false}
                     />
                   )}
@@ -2100,7 +2127,7 @@ function InventoryWorkspace({ mode }) {
                             value={issueDivision}
                           >
                             <MenuItem value="">เลือกฝ่าย</MenuItem>
-                            {divisionOptions.map((division) => (
+                            {[...new Set([issueDivision, ...divisionOptions].filter(Boolean))].map((division) => (
                               <MenuItem key={division} value={division}>{division}</MenuItem>
                             ))}
                           </TextField>
@@ -3095,24 +3122,35 @@ function InventoryWorkspace({ mode }) {
 export default InventoryWorkspace
 
 // พิมพ์ในฟอร์มไม่ต้องวาดการ์ดสินค้าทั้งหมดซ้ำ
+const ISSUE_PAGE_SIZES = [10, 25]
+// พิมพ์ข้อมูลผู้เบิกไม่ต้องวาดตารางซ้ำ เมื่อรายการและคอลัมน์ยังเหมือนเดิม
+const SelectedIssueTable = memo(AppTable)
+
 const InventoryProductCards = memo(function InventoryProductCards({ filteredItems, selectedItems, mode, handleToggleItem, handleToggleFavorite }) {
-  return <>
-                {filteredItems.map((item) => {
+  const selectedById = new Map(selectedItems.map((item) => [item.id, item]))
+  return filteredItems.map((item) => (
+    <InventoryProductCard key={item.id} item={item} mode={mode}
+      isSelected={selectedById.has(item.id)}
+      selectedItem={mode === 'receive' ? selectedById.get(item.id) : undefined}
+      handleToggleItem={handleToggleItem} handleToggleFavorite={handleToggleFavorite} />
+  ))
+})
+
+const InventoryProductCard = memo(function InventoryProductCard({ item, mode, selectedItem, isSelected, handleToggleItem, handleToggleFavorite }) {
                   const imageUrl = getImageUrl(item.imageName)
-                  const selectedItem = selectedItems.find((selected) => selected.id === item.id)
-                  const isSelected = Boolean(selectedItem)
                   const isLowStock = item.stockQty <= item.minQty
                   const isOutOfStock = item.stockQty <= 0
+                  const isIssueBlocked = mode === 'issue' && item.pendingOpeningQty > 0
 
                   return (
                     <Card
                       className="inventory-workspace__product-card"
                       key={item.id}
                       elevation={0}
-                      onClick={() => handleToggleItem(item)}
+                      onClick={isIssueBlocked ? undefined : () => handleToggleItem(item)}
                       sx={{
                         border: mode === 'issue' && isSelected ? '2px solid #2563eb' : '1px solid #d9e0ea',
-                        cursor: 'pointer',
+                        cursor: isIssueBlocked ? 'default' : 'pointer',
                       }}
                     >
                       <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.25 } }}>
@@ -3151,15 +3189,16 @@ const InventoryProductCards = memo(function InventoryProductCards({ filteredItem
                             <Typography sx={{ fontSize: 13, fontWeight: 800, lineHeight: 1.25 }}>
                               {item.name}
                             </Typography>
-                            <Checkbox checked={isSelected} size="small" />
+                            <Checkbox checked={isSelected} disabled={isIssueBlocked} size="small" />
                           </Stack>
-                          <Typography sx={{ color: '#64748b', fontSize: 12, lineHeight: 1.2 }}>
-                            {item.code}
-                          </Typography>
                           <Stack direction="row" flexWrap="wrap" gap={0.75}>
                             <Chip label={item.category} size="small" />
                             {item.isFavorite ? <Chip color="warning" label="โปรด" size="small" /> : null}
-                            {isOutOfStock ? (
+                          </Stack>
+                          <Stack direction="row">
+                            {item.pendingOpeningQty > 0 ? (
+                              <Chip color="warning" label="ไม่พร้อมเบิก" size="small" />
+                            ) : isOutOfStock ? (
                               <Chip color="error" label="ของหมด" size="small" />
                             ) : isLowStock ? (
                               <Chip color="warning" label="ใกล้หมด" size="small" />
@@ -3167,14 +3206,21 @@ const InventoryProductCards = memo(function InventoryProductCards({ filteredItem
                               <Chip color="success" label="พร้อมเบิก" size="small" />
                             )}
                           </Stack>
+                          {item.pendingOpeningQty > 0 && (
+                            <Typography sx={{ color: 'warning.dark', fontSize: 12, lineHeight: 1.4 }}>
+                              ยังไม่ระบุต้นทุน
+                            </Typography>
+                          )}
                           <Typography sx={{ color: '#475569', fontSize: 12, lineHeight: 1.2 }}>
                             {mode === 'receive' && selectedItem
                               ? `รอรับเข้า ${getReceiveStockQty(selectedItem).toLocaleString('th-TH')} ${selectedItem.issueUnit}`
-                              : `คงเหลือ ${item.stockQty} ${item.issueUnit} | เตือนใกล้หมด ${item.minQty}`}
+                              : item.pendingOpeningQty > 0
+                                ? `ยอดรอต้นทุน ${item.pendingOpeningQty} ${item.issueUnit} | เบิกได้ ${item.stockQty}`
+                                : `คงเหลือ ${item.stockQty} ${item.issueUnit} | เตือนใกล้หมด ${item.minQty}`}
                           </Typography>
                           <Button
                             color={mode === 'issue' && isSelected ? 'inherit' : 'primary'}
-                            disabled={mode === 'receive' && isSelected}
+                            disabled={isIssueBlocked || (mode === 'receive' && isSelected)}
                             fullWidth
                             size="small"
                             startIcon={mode === 'issue' && isSelected ? <CheckSquare size={15} /> : null}
@@ -3184,7 +3230,7 @@ const InventoryProductCards = memo(function InventoryProductCards({ filteredItem
                               handleToggleItem(item)
                             }}
                           >
-                            {mode === 'receive'
+                            {isIssueBlocked ? 'ไม่พร้อมเบิก' : mode === 'receive'
                               ? selectedItem
                                 ? 'เพิ่มในรายการแล้ว'
                                 : 'เลือกสินค้า'
@@ -3196,6 +3242,5 @@ const InventoryProductCards = memo(function InventoryProductCards({ filteredItem
                       </CardContent>
                     </Card>
                   )
-                })}
-  </>
+
 })

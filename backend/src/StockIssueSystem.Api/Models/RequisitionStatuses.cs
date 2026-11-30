@@ -16,7 +16,7 @@ public static class RequisitionStatuses
             Pending => "รอจัดของ",
             Approved => "ได้ของครบ",
             Backlog => "ค้าง",
-            Rejected => "ไม่ให้เบิก",
+            Rejected => "ไม่อนุมัติ",
             _ => status.ToString(),
         };
     }

@@ -25,6 +25,13 @@ import DateInputField from '../../components/common/DateInputField'
 import { useRequestAuthStore } from '../../store/requestAuthStore'
 import { formatDisplayDateTime, getElapsedDuration, getThailandDateParts } from '../../utils/dateUtils'
 
+// ใช้รหัสผู้ขอเบิกของใบรายการ ไม่ใช้รหัสเจ้าหน้าที่ที่กดพิมพ์
+function formatSlipEmployeeId(row) {
+  const value = String(row.employeeId ?? row.EmployeeId ?? '').trim()
+  if (!value || /^0+$/.test(value)) return '-'
+  return /^\d+$/.test(value) ? value.padStart(4, '0') : value
+}
+
 function normalizeRequisition(row) {
   const items = (row.items ?? row.Items ?? []).map((item, index) => {
     const { quantity, fulfilledQty, deniedQty, backlogQty } = getRequisitionItemQuantities(item, row.statusId ?? row.StatusId)
@@ -85,7 +92,7 @@ function getHistorySlipRows(row) {
     const quantities = getRequisitionItemQuantities(item, row.statusId ?? row.StatusId)
     const denyReason = String(item.denyRemark ?? item.DenyRemark ?? '').trim()
     const denialNote = quantities.deniedQty > 0
-      ? (denyReason ? 'ไม่ให้เบิกเพราะ : ' + denyReason : 'ไม่ให้เบิก')
+      ? (denyReason ? 'ไม่อนุมัติเพราะ : ' + denyReason : 'ไม่อนุมัติ')
       : ''
     return {
       ...quantities,
@@ -149,7 +156,7 @@ const REQUEST_STATUS_META = {
     background: 'linear-gradient(135deg, #fef2f2 0%, #ffffff 100%)',
     border: '#fecaca',
     chip: '#dc2626',
-    label: 'ไม่ให้เบิก',
+    label: 'ไม่อนุมัติ',
   },
 }
 
@@ -445,7 +452,7 @@ th, td { border: 1px solid #111; font-size: 10px; height: 40px; padding: 3px 4px
                 <span class="line line-sm print-value">${escapeHtml(requestTime)}</span>
                 น.
               </div>
-              <div class="field-row">ชื่อ-สกุล ผู้ขอเบิก <span class="line line-xl print-value">${escapeHtml(row.employeeName || '')}</span></div>
+              <div class="field-row">ชื่อ-สกุล ผู้ขอเบิก <span class="line line-xl print-value">${escapeHtml(row.employeeName || '')}</span> รหัสพนักงาน <span class="request-employee-id">${escapeHtml(formatSlipEmployeeId(row))}</span></div>
               <div class="field-row">
                 ฝ่าย
                 <span class="line line-md print-value">${escapeHtml(row.division || '')}</span>
@@ -664,6 +671,9 @@ function buildRequestPdfHtml(row) {
       .request-pdf-md { min-width: 88px; }
       .request-pdf-lg { min-width: 260px; }
       .request-pdf-xl { min-width: 270px; }
+      .request-pdf-requester { display: flex; align-items: baseline; gap: 4px; font-size: 12px; }
+      .request-pdf-requester .request-pdf-xl { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+      .request-employee-id { border-bottom: 1px solid #111; padding: 0 4px; font-weight: 700; }
       .request-pdf-top { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) 310px; margin-top: 4px; }
       .request-pdf-row { margin-bottom: 4px; white-space: nowrap; }
       .request-pdf-organization { display: block; font-size: 13px; line-height: 24px; white-space: normal; overflow-wrap: anywhere; }
@@ -718,7 +728,7 @@ function buildRequestPdfHtml(row) {
             <span class="request-pdf-line request-pdf-sm request-pdf-value">${escapeHtml(requestTime)}</span>
             น.
           </div>
-          <div class="request-pdf-row">ชื่อ-สกุล ผู้ขอเบิก <span class="request-pdf-line request-pdf-xl request-pdf-value">${escapeHtml(row.employeeName || '')}</span></div>
+          <div class="request-pdf-row request-pdf-requester">ชื่อ-สกุล ผู้ขอเบิก <span class="request-pdf-line request-pdf-xl request-pdf-value">${escapeHtml(row.employeeName || '')}</span> รหัสพนักงาน <span class="request-employee-id">${escapeHtml(formatSlipEmployeeId(row))}</span></div>
           <div class="request-pdf-row request-pdf-organization">
             <span class="request-pdf-org-field">ฝ่าย <span class="request-pdf-line request-pdf-md request-pdf-value">${escapeHtml(row.division || '')}</span></span>
             <span class="request-pdf-org-field">แผนก <span class="request-pdf-line request-pdf-md request-pdf-value">${escapeHtml(row.department || '')}</span></span>
@@ -861,7 +871,11 @@ export async function downloadHistorySlipPdf(row) {
     })
     const pdf = new jsPDF('p', 'mm', 'a4')
     pdf.setDisplayMode('100%')
-    addReportCanvas(pdf, canvas, { landscape: false })
+    const sheet = container.querySelector('.request-pdf-sheet')
+    const header = container.querySelector('.request-pdf-top')
+    const repeatHeaderHeight = Math.ceil((header.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top)
+      * canvas.width / sheet.getBoundingClientRect().width)
+    addReportCanvas(pdf, canvas, { landscape: false, repeatHeaderHeight })
 
     pdf.save(`${row.requestNo || 'request-slip'}.pdf`)
   } finally {
@@ -1060,7 +1074,7 @@ function RequestHistoryPage() {
     { key: 'fulfilledQty', label: 'จ่ายแล้ว', width: 90, align: 'center' },
     { key: 'backlogQty', label: 'ยังค้าง', width: 90, align: 'center' },
     { key: 'unit', label: 'หน่วย', width: 90, align: 'center' },
-    { key: 'denyRemark', label: 'เหตุผลที่ไม่ให้เบิก', width: 220, wrap: true },
+    { key: 'denyRemark', label: 'เหตุผลที่ไม่อนุมัติ', width: 220, wrap: true },
   ]
 
   return (

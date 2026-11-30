@@ -1,0 +1,10 @@
+using StockIssueSystem.Api.Models;
+using StockIssueSystem.Api.Services;
+var product = new Product { ProductId = "TEST", ReceiveUnit = "pack", IssueUnit = "piece", ConversionQty = 12, PendingOpeningQty = 20 };
+if (ProductReadiness.ValidateForIssue(product) is null) throw new Exception("Pending stock must block issue");
+if (ProductReadiness.Validate(product) is not null) throw new Exception("Regular receiving must remain available");
+product.PendingOpeningQty = 0;
+if (ProductReadiness.ValidateForIssue(product) is not null) throw new Exception("Existing complete product must remain available");
+product.IssueUnit = "";
+if (ProductReadiness.ValidateForIssue(product) is null) throw new Exception("Missing unit must still block issue");
+Console.WriteLine("Product readiness checks passed.");

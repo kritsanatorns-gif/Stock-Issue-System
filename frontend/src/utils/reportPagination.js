@@ -292,7 +292,12 @@ export function installReportPrinting(reportWindow) {
       const source = doc.querySelector('.request-pdf-sheet, .issue-slip, .receive-summary') || doc.body
       clampReportTableCells(source)
       const canvas = await html2canvas(source, { backgroundColor: '#fff', scale: 2, useCORS: true })
-      const pages = paginateReportCanvas(canvas, { landscape })
+      // ใบเบิกหลายหน้าให้แสดงชื่อและรหัสผู้ขอเบิกซ้ำครบทุกหน้า
+      const slipHeader = source.querySelector('.request-pdf-top')
+      const repeatHeaderHeight = slipHeader
+        ? Math.ceil((slipHeader.getBoundingClientRect().bottom - source.getBoundingClientRect().top) * canvas.width / source.getBoundingClientRect().width)
+        : 280
+      const pages = paginateReportCanvas(canvas, { landscape, repeatHeaderHeight })
       const style = doc.createElement('style')
       style.textContent = `@page{size:A4 ${landscape ? 'landscape' : 'portrait'};margin:0}html,body{margin:0!important;padding:0!important;width:auto!important} .numbered-report-page{display:block!important;width:${landscape ? 297 : 210}mm!important;height:${landscape ? 210 : 297}mm!important;break-after:page;page-break-after:always}.numbered-report-page:last-child{break-after:auto;page-break-after:auto}`
       doc.head.replaceChildren(style)

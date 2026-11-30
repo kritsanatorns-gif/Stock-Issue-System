@@ -279,7 +279,7 @@ public sealed class RequisitionsController(
 
         var deniedItems = request.Items.Where(item => item.Denied).ToList();
         if (requisition.Status == RequisitionStatuses.Backlog && deniedItems.Count > 0)
-            return BadRequest("คำขอสถานะค้างไม่สามารถบันทึกไม่ให้เบิกได้");
+            return BadRequest("คำขอสถานะค้างไม่สามารถบันทึกไม่อนุมัติได้");
         if (request.Items.GroupBy(item => item.DetailId).Any(group => group.Count() > 1)
             || deniedItems.Any(item => item.Quantity != 0 || !requisition.Details.Any(detail => detail.DetailId == item.DetailId && RequisitionProgress.GetBacklogQty(detail) > 0)))
         {
@@ -463,7 +463,7 @@ public sealed class RequisitionsController(
         }
 
         if (requisition.Status == RequisitionStatuses.Backlog)
-            return BadRequest("คำขอสถานะค้างไม่สามารถบันทึกไม่ให้เบิกได้");
+            return BadRequest("คำขอสถานะค้างไม่สามารถบันทึกไม่อนุมัติได้");
 
         if (requisition.Status != RequisitionStatuses.AwaitingApproval && requisition.Status != RequisitionStatuses.Pending)
         {
@@ -508,7 +508,7 @@ public sealed class RequisitionsController(
         if (RequisitionProgress.GetBacklogQty(detail) <= 0)
             return BadRequest("This requisition item has no remaining quantity.");
         if (RequisitionProgress.GetFulfilledQty(detail) > 0)
-            return BadRequest("จ่ายสินค้ารายการนี้แล้ว จึงไม่สามารถบันทึกไม่ให้เบิกได้");
+            return BadRequest("จ่ายสินค้ารายการนี้แล้ว จึงไม่สามารถบันทึกไม่อนุมัติได้");
 
         RequisitionProgress.RecordDenial(detail);
         detail.Remark = request.ItemRemark?.Trim() ?? detail.Remark;
@@ -590,7 +590,7 @@ public sealed class RequisitionsController(
             {
                 return $"Product {item.Code} is not active.";
             }
-            var readinessError = ProductReadiness.Validate(product);
+            var readinessError = ProductReadiness.ValidateForIssue(product);
             if (readinessError is not null) return readinessError;
         }
 
@@ -893,7 +893,7 @@ public sealed class RequisitionsController(
             var value when value.StartsWith("Completed by", StringComparison.OrdinalIgnoreCase) => "ได้ของครบ",
             var value when value.StartsWith("Partial issue by", StringComparison.OrdinalIgnoreCase) => "จ่ายบางส่วน",
             var value when value.StartsWith("Backlog by", StringComparison.OrdinalIgnoreCase) => "ค้าง",
-            var value when value.StartsWith("Denied by", StringComparison.OrdinalIgnoreCase) => "ไม่ให้เบิก",
+            var value when value.StartsWith("Denied by", StringComparison.OrdinalIgnoreCase) => "ไม่อนุมัติ",
             _ => action,
         };
 

@@ -93,7 +93,8 @@ const productExportColumns = [
   { header: 'รับเข้าเป็น', value: (row) => row.receiveUnit },
   { header: 'เบิกออกเป็น', value: (row) => row.issueUnit },
   { header: 'จำนวนต่อ 1 หน่วยรับเข้า', value: (row) => row.conversionQty },
-  { header: 'ยอดคงเหลือ', value: (row) => row.stockQty },
+  { header: 'ยอดเบิกได้', value: (row) => row.stockQty },
+  { header: 'ยอดรอต้นทุน (ยังเบิกไม่ได้)', value: (row) => row.pendingOpeningQty },
   { header: 'ต้นทุน FIFO', value: (row) => row.currentUnitCost },
   { header: 'มูลค่าต้นทุนรวม', value: (row) => row.remainingCostValue },
   { header: 'หมายเหตุสินค้า', value: (row) => row.productRemark },
@@ -124,6 +125,7 @@ function mapProduct(row) {
     remainingCostValue: Number(row.remainingCostValue ?? row.RemainingCostValue ?? 0),
     status: row.status ?? row.Status ?? 'Active',
     stockQty: Number(row.stockQty ?? row.StockQty ?? 0),
+    pendingOpeningQty: Number(row.pendingOpeningQty ?? row.PendingOpeningQty ?? 0),
     totalReceiveQty: Number(row.totalReceiveQty ?? row.TotalReceiveQty ?? 0),
     unit,
   }

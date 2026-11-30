@@ -635,6 +635,13 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
 
     private static string? ValidateRequest(CreateStockIssueDto request)
     {
+        // เปรียบเทียบเฉพาะวันตามเวลาไทย อนุญาตย้อนหลังและวันนี้ แต่ห้ามวันล่วงหน้า
+        var today = ThailandDateTime.FromClient(DateTime.UtcNow).Date;
+        if (ThailandDateTime.FromClient(request.CreatedAt).Date > today)
+        {
+            return "วันที่รับเข้าต้องไม่เกินวันนี้";
+        }
+
         if (request.EmployeeId <= 0)
         {
             return "Employee ID is required.";

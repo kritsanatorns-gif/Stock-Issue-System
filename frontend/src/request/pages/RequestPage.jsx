@@ -19,7 +19,7 @@ import { installReportPrinting } from '../../utils/reportPagination'
   Typography,
 } from '@mui/material'
 import { Camera, CheckCircle2, PackageCheck, Search, Send, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import Swal from 'sweetalert2'
 import { createRequisition, getProducts, getRequisitions } from '../../api/api'
@@ -43,12 +43,14 @@ function normalizeProduct(row) {
     productName: row.productName ?? row.ProductName ?? row.name ?? row.Name ?? productId,
     status: String(row.status ?? row.Status ?? 'Active').trim(),
     stockQty: Number(row.stockQty ?? row.StockQty ?? 0),
+    pendingOpeningQty: Number(row.pendingOpeningQty ?? row.PendingOpeningQty ?? 0),
   }
 }
 
 
 
 function getStockStatus(product) {
+  if (product.pendingOpeningQty > 0) return { color: 'warning', label: 'ไม่พร้อมเบิก' }
   if (product.stockQty <= 0) {
     return { color: 'error', label: 'ของหมด' }
   }
@@ -61,6 +63,7 @@ function getStockStatus(product) {
 }
 
 function getStockStatusValue(product) {
+  if (product.pendingOpeningQty > 0) return 'pending-cost'
   if (product.stockQty <= 0) {
     return 'out'
   }
@@ -73,6 +76,7 @@ function getStockStatusValue(product) {
 }
 
 const stockStatusOptions = [
+  { label: 'ไม่พร้อมเบิก', value: 'pending-cost' },
   { label: 'พร้อมเบิก', value: 'ready' },
   { label: 'ใกล้หมด', value: 'low' },
   { label: 'ของหมด', value: 'out' },
@@ -242,10 +246,11 @@ async function getCarryOverBacklogItems({ currentHeaderId, department, employeeI
   }
 }
 
-function printRequestSlip({ department, division = '', isUrgent = false, items, remark, requesterName, requestNo = '', unitRef = '', unitName = '' }) {
+function printRequestSlip({ employeeId, department, division = '', isUrgent = false, items, remark, requesterName, requestNo = '', unitRef = '', unitName = '' }) {
   printHistorySlip({
     department, division, isUrgent, requestNo,
     createdAt: new Date(),
+    employeeId,
     employeeName: requesterName,
     userRemark: remark,
     statusId: 10,
@@ -322,11 +327,39 @@ function RequestPage() {
     [products],
   )
 
+  const handleToggleItem = useCallback((product) => {
+    if (product.pendingOpeningQty > 0) {
+      Swal.fire('ยังเบิกไม่ได้', `สินค้านี้มียอดรอต้นทุน ${product.pendingOpeningQty} ${product.issueUnit} กรุณาให้เจ้าหน้าที่คลังยืนยันต้นทุนก่อน`, 'warning')
+      return
+    }
+    if (!selectedItems.some((item) => item.productId === product.productId) && selectedItems.length >= MAX_ITEMS_PER_REQUEST) {
+      Swal.fire('ครบจำนวนรายการแล้ว', `ใบเบิกหนึ่งใบเลือกได้ไม่เกิน ${MAX_ITEMS_PER_REQUEST} รายการสินค้า`, 'warning')
+      return
+    }
+    setSelectedItems((current) => {
+      if (current.some((item) => item.productId === product.productId)) {
+        return current.filter((item) => item.productId !== product.productId)
+      }
+
+      return [
+        ...current,
+        {
+          ...product,
+          quantity: 1,
+        },
+      ]
+    })
+  }, [selectedItems])
+
   if (!isSessionActive) {
     return <Navigate to="/request-login" replace />
   }
 
   const handleAddItem = (product) => {
+    if (product.pendingOpeningQty > 0) {
+      Swal.fire('ยังเบิกไม่ได้', `สินค้านี้มียอดรอต้นทุน ${product.pendingOpeningQty} ${product.issueUnit} กรุณาให้เจ้าหน้าที่คลังยืนยันต้นทุนก่อน`, 'warning')
+      return
+    }
     if (!selectedItems.some((item) => item.productId === product.productId) && selectedItems.length >= MAX_ITEMS_PER_REQUEST) {
       Swal.fire('ครบจำนวนรายการแล้ว', `ใบเบิกหนึ่งใบเลือกได้ไม่เกิน ${MAX_ITEMS_PER_REQUEST} รายการสินค้า`, 'warning')
       return
@@ -346,25 +379,7 @@ function RequestPage() {
     })
   }
 
-  const handleToggleItem = (product) => {
-    if (!selectedItems.some((item) => item.productId === product.productId) && selectedItems.length >= MAX_ITEMS_PER_REQUEST) {
-      Swal.fire('ครบจำนวนรายการแล้ว', `ใบเบิกหนึ่งใบเลือกได้ไม่เกิน ${MAX_ITEMS_PER_REQUEST} รายการสินค้า`, 'warning')
-      return
-    }
-    setSelectedItems((current) => {
-      if (current.some((item) => item.productId === product.productId)) {
-        return current.filter((item) => item.productId !== product.productId)
-      }
 
-      return [
-        ...current,
-        {
-          ...product,
-          quantity: 1,
-        },
-      ]
-    })
-  }
 
   const handleQtyChange = (productId, value) => {
     const quantity = normalizeWholeNumberInput(value)
@@ -469,6 +484,7 @@ function RequestPage() {
 
       if (printResult.isConfirmed) {
         printRequestSlip({
+            employeeId,
           department,
           division,
           isUrgent,
@@ -600,140 +616,7 @@ function RequestPage() {
                   </TextField>
                 </Grid>
               </Grid>
-              {filteredProducts.length > 0 ? (
-                <Box
-                  sx={{
-                    display: 'grid',
-                    gap: 1.5,
-                    gridTemplateColumns: {
-                      xs: 'repeat(auto-fill, minmax(190px, 1fr))',
-                      md: 'repeat(auto-fill, minmax(210px, 1fr))',
-                    },
-                    maxHeight: 'calc(100vh - 360px)',
-                    overflowY: 'auto',
-                    pr: 0.5,
-                  }}
-                >
-                  {filteredProducts.map((product) => {
-                    const imageUrl = getImageUrl(product.imageName)
-                    const isSelected = selectedItems.some((item) => item.productId === product.productId)
-                    const stockStatus = getStockStatus(product)
-
-                    return (
-                      <Card
-                        key={product.productId}
-                        variant="outlined"
-                        sx={{
-                          borderColor: isSelected ? '#2563eb' : '#d8e3f0',
-                          boxShadow: isSelected ? '0 0 0 1px #2563eb' : '0 8px 22px rgba(15, 23, 42, 0.04)',
-                          cursor: 'pointer',
-                          height: '100%',
-                          overflow: 'hidden',
-                          transition: 'border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
-                          '&:hover': {
-                            borderColor: isSelected ? '#2563eb' : '#93c5fd',
-                            boxShadow: '0 12px 28px rgba(37, 99, 235, 0.12)',
-                            transform: 'translateY(-1px)',
-                          },
-                        }}
-                        onClick={() => handleToggleItem(product)}
-                      >
-                        <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.25 } }}>
-                          <Box
-                            sx={{
-                              alignItems: 'center',
-                              bgcolor: '#eef4fb',
-                              borderRadius: 1.5,
-                              display: 'flex',
-                              height: 132,
-                              justifyContent: 'center',
-                              mb: 1.25,
-                              overflow: 'hidden',
-                            }}
-                          >
-                            {imageUrl ? (
-                              <Box
-                                alt={product.productName}
-                                component="img"
-                                src={imageUrl}
-                                sx={{
-                                  height: '100%',
-                                  objectFit: 'cover',
-                                  width: '100%',
-                                }}
-                              />
-                            ) : (
-                              <Camera color="#94a3b8" size={30} />
-                            )}
-                          </Box>
-
-                          <Stack
-                            alignItems="flex-start"
-                            direction="row"
-                            justifyContent="space-between"
-                            sx={{
-                              gap: 1,
-                              minHeight: 38,
-                            }}
-                          >
-                            <Typography
-                              title={product.productName}
-                              sx={{
-                                fontSize: 14,
-                                fontWeight: 900,
-                                lineHeight: 1.35,
-                              }}
-                            >
-                              {product.productName}
-                            </Typography>
-                            <Checkbox
-                              checked={isSelected}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                handleToggleItem(product)
-                              }}
-                              size="small"
-                              sx={{
-                                mt: -0.5,
-                                p: 0.25,
-                              }}
-                              tabIndex={-1}
-                            />
-                          </Stack>
-                          <Typography sx={{ color: '#64748b', fontSize: 12, mb: 1 }}>
-                            {product.productId}
-                          </Typography>
-
-                          <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mb: 1 }}>
-                            <Chip label={product.category} size="small" />
-                            <Chip color={stockStatus.color} label={stockStatus.label} size="small" />
-                          </Stack>
-
-                          <Typography sx={{ color: '#334155', fontSize: 12, mb: 1.25 }}>
-                            คงเหลือ {product.stockQty.toLocaleString('th-TH')} {product.issueUnit}
-                          </Typography>
-
-                          <Button
-                            fullWidth
-                            size="small"
-                            startIcon={isSelected ? <CheckCircle2 size={16} /> : null}
-                            sx={{ mt: 0.5 }}
-                            variant={isSelected ? 'outlined' : 'contained'}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              handleToggleItem(product)
-                            }}
-                          >
-                            {isSelected ? 'เลือกแล้ว' : 'เลือกสินค้า'}
-                          </Button>
-                        </CardContent>
-                      </Card>
-                    )
-                  })}
-                </Box>
-              ) : (
-                <Alert severity="info">ไม่พบสินค้า</Alert>
-              )}
+              <RequestProductGrid products={filteredProducts} selectedItems={selectedItems} onToggleItem={handleToggleItem} />
             </CardContent>
           </Card>
         </Grid>
@@ -867,3 +750,146 @@ function RequestPage() {
 }
 
 export default RequestPage
+
+
+// ไม่วาดการ์ดสินค้าทั้งหมดซ้ำเมื่อพิมพ์เหตุผลเบิกด่วนหรือแก้ข้อมูลแบบฟอร์ม
+const RequestProductGrid = memo(function RequestProductGrid({ products, selectedItems, onToggleItem }) {
+  return (products.length > 0 ? (
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gap: 1.5,
+                    gridTemplateColumns: {
+                      xs: 'repeat(auto-fill, minmax(190px, 1fr))',
+                      md: 'repeat(auto-fill, minmax(210px, 1fr))',
+                    },
+                    maxHeight: 'calc(100vh - 360px)',
+                    overflowY: 'auto',
+                    pr: 0.5,
+                  }}
+                >
+                  {products.map((product) => {
+                    const imageUrl = getImageUrl(product.imageName)
+                    const isSelected = selectedItems.some((item) => item.productId === product.productId)
+                    const stockStatus = getStockStatus(product)
+                    const isIssueBlocked = product.pendingOpeningQty > 0
+
+                    return (
+                      <Card
+                        key={product.productId}
+                        variant="outlined"
+                        sx={{
+                          borderColor: isSelected ? '#2563eb' : '#d8e3f0',
+                          boxShadow: isSelected ? '0 0 0 1px #2563eb' : '0 8px 22px rgba(15, 23, 42, 0.04)',
+                          cursor: isIssueBlocked ? 'default' : 'pointer',
+                          height: '100%',
+                          overflow: 'hidden',
+                          transition: 'border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
+                          '&:hover': {
+                            borderColor: isSelected ? '#2563eb' : '#93c5fd',
+                            boxShadow: '0 12px 28px rgba(37, 99, 235, 0.12)',
+                            transform: 'translateY(-1px)',
+                          },
+                        }}
+                        onClick={isIssueBlocked ? undefined : () => onToggleItem(product)}
+                      >
+                        <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.25 } }}>
+                          <Box
+                            sx={{
+                              alignItems: 'center',
+                              bgcolor: '#eef4fb',
+                              borderRadius: 1.5,
+                              display: 'flex',
+                              height: 132,
+                              justifyContent: 'center',
+                              mb: 1.25,
+                              overflow: 'hidden',
+                            }}
+                          >
+                            {imageUrl ? (
+                              <Box
+                                alt={product.productName}
+                                component="img"
+                                src={imageUrl}
+                                sx={{
+                                  height: '100%',
+                                  objectFit: 'cover',
+                                  width: '100%',
+                                }}
+                              />
+                            ) : (
+                              <Camera color="#94a3b8" size={30} />
+                            )}
+                          </Box>
+
+                          <Stack
+                            alignItems="flex-start"
+                            direction="row"
+                            justifyContent="space-between"
+                            sx={{
+                              gap: 1,
+                              minHeight: 38,
+                            }}
+                          >
+                            <Typography
+                              title={product.productName}
+                              sx={{
+                                fontSize: 14,
+                                fontWeight: 900,
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              {product.productName}
+                            </Typography>
+                            <Checkbox
+                              disabled={isIssueBlocked}
+                              checked={isSelected}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                onToggleItem(product)
+                              }}
+                              size="small"
+                              sx={{
+                                mt: -0.5,
+                                p: 0.25,
+                              }}
+                              tabIndex={-1}
+                            />
+                          </Stack>
+                          <Typography sx={{ color: '#64748b', fontSize: 12, mb: 1 }}>
+                            {product.productId}
+                          </Typography>
+
+                          <Stack alignItems="flex-start" gap={0.75} sx={{ mb: 1 }}>
+                            <Chip label={product.category} size="small" />
+                            <Chip color={stockStatus.color} label={stockStatus.label} size="small" />
+                          </Stack>
+
+                          <Typography sx={{ color: '#334155', fontSize: 12, mb: 1.25 }}>
+                            {product.pendingOpeningQty > 0 ? `ยอดรอต้นทุน ${product.pendingOpeningQty} ${product.issueUnit} | เบิกได้ ` : 'คงเหลือ '}{product.stockQty.toLocaleString('th-TH')} {product.issueUnit}
+                          </Typography>
+
+                          <Button
+                            disabled={isIssueBlocked}
+                            fullWidth
+                            size="small"
+                            startIcon={isSelected ? <CheckCircle2 size={16} /> : null}
+                            sx={{ mt: 0.5 }}
+                            variant={isSelected ? 'outlined' : 'contained'}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              onToggleItem(product)
+                            }}
+                          >
+                            {isIssueBlocked ? 'ไม่พร้อมเบิก' : isSelected ? 'เลือกแล้ว' : 'เลือกสินค้า'}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    )
+                  })}
+                </Box>
+              ) : (
+                <Alert severity="info">ไม่พบสินค้า</Alert>
+              )
+  )
+})

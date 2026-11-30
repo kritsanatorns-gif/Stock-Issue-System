@@ -154,3 +154,43 @@ npm run build
 - ตรวจรับตาม `SYSTEM_ACCEPTANCE_CHECKLIST.md` กับผู้ใช้งานจริง
 - ตัดสินใจชุดข้อมูลเริ่มต้นก่อนลบข้อมูลทดสอบ
 - เปลี่ยน Database credential ไปใช้ Secret/Environment Variable ก่อนใช้งานจริงในระยะยาว
+
+## 2026-11-14 ยอดยกมารอต้นทุน
+- Product.PendingOpeningQty เก็บยอดตรวจนับที่ยังไม่มีราคา แยกจาก StockBalance และ FIFO; ห้ามรวมในยอดเบิกได้/มูลค่าที่ทราบต้นทุน
+- นำเข้า 75 รายการ รวม 4,040 หน่วยตามหน่วยเบิกแต่ละสินค้า จาก .tmp/stock3-plan.json (ไฟล์ stock(3)); ไม่สร้างล็อตราคา 0
+- Migration 20261114092053_AddPendingOpeningQty ลงฐาน StockIssueSystem ที่ 192.168.0.12 แล้วพร้อม EF history
+- Backup: D:\Stock Issue System\.tmp\database-backups\pending-opening-20261114-162905.xml
+- ProductReadiness.ValidateForIssue บล็อกคำขอและ FIFO; Validate เดิมยังอนุญาตรับเข้าปกติ
+- หน้า User/HR แสดงยอดรอต้นทุนและแจ้งเตือนเมื่อเลือกเบิก; หน้าสินค้า/Excel แยกยอดรอต้นทุน
+- ยังไม่มีหน้าจอยืนยันต้นทุนยอดยกมา: เมื่อได้ราคา ต้องสร้างเอกสาร/ล็อต FIFO และเพิ่ม StockBalance เท่ากับยอดรอ แล้วล้าง PendingOpeningQty ใน transaction เดียว ห้ามล้างสถานะอย่างเดียวหรือรับจำนวนซ้ำ
+- Backend/frontend build ผ่าน; ProductReadinessChecks ครอบคลุม pending block, normal receiving, complete product, missing unit
+- ต้อง publish Backend และนำ frontend/dist ขึ้นเซิร์ฟเวอร์ก่อนใช้ UI ใหม่บน IIS; ยังไม่ได้ deploy
+
+## 2026-11-14 เปลี่ยนยอดรอต้นทุนเป็นต้นทุนชั่วคราวตามคำสั่งผู้ใช้
+- ยกเลิกการพัก 75 รายการจาก stock(3): สร้าง RECEIVE HeaderId=200, ReceiveNo=OPEN-TEMP1-20261114 และ FIFO 75 ล็อต ที่ UnitCost=1 บาท/หน่วยเบิก
+- เพิ่ม StockBalance รวม 4,040 หน่วยและล้าง PendingOpeningQty ของรายการชุดนี้ใน transaction เดียว; ไม่แก้ 155 รายการที่มีราคาจริง
+- Header/Detail ระบุว่าต้นทุนชั่วคราว รอราคาจริง ไม่มี VAT เพิ่ม
+- Manifest สำหรับแก้ราคาภายหลัง: artifacts/temporary-cost-1-baht.csv ระบุ ProductId, HeaderId, DetailId, CostLotId
+- Backup: D:\Stock Issue System\.tmp\database-backups\before-temp-cost-1-20261114-165153.xml
+- เมื่อได้รับราคาจริงต้องตรวจ StockIssueCost ที่อ้าง CostLotId เหล่านี้และยอดรวมเอกสารด้วย ไม่ใช่เปลี่ยน UnitCost ในล็อตอย่างเดียว และห้ามรับจำนวนชุดนี้ซ้ำ
+- ตรวจ API products 75 รายการ: PendingOpeningQty=0, StockQty ตรง manifest, CurrentUnitCost=1
+
+## 2026-11-24 ราคา stock(4) และลบสินค้าแถวสีแดง
+- ต้นทาง C:\Users\kritsanatorns\Downloads\ข้อมูล stock(4).xlsx; J = ราคาต่อหน่วยเบิก ตามที่ผู้ใช้ยืนยันเดิม
+- แก้ StockCostLot.UnitCost 76 ล็อต: ทั้ง 75 ล็อตชั่วคราว HeaderId=200 และปากกาลูกลื่นแดงจาก 5 เป็น 3.50 บาทใน HeaderId=199
+- ปรับ StockDetail.CostLot/Remark ของรับเข้า และ StockHeader.PurchaseSubtotal ของ199/200
+- แก้ StockIssueCost191 (ถ่านแพ2032 จำนวน2 x45=90) และ192 (ตระกร้าถังขยะเล็ก จำนวน1 x30=30) ให้สะท้อนราคาจริง
+- ไม่ปรับจำนวนสต็อก/ยอดรับ/ยอดเบิก ไม่ใส่ยอด Excel ซ้ำ ไม่เปลี่ยนซัพพลายเออร์และรูป
+- แถวแดง25: ลบเพิ่ม22รายการ (ไม่มี stock/history), อีก3ลบไปแล้ว; ไม่ลบไฟล์รูปส่วนกลาง
+- Backup: D:\Stock Issue System\.tmp\database-backups\stock4-before-update-20261124-123941.xml
+- Reports: artifacts/stock4-price-changes-20261124.csv, artifacts/stock4-deleted-products-20261124.csv
+- รายการที่ไม่มีรหัสจริงยังไม่เพิ่มตามคำสั่งเดิม; รายการไม่มีล็อต/ยอดศูนย์ไม่มีช่องราคามาสเตอร์ ระบบใช้ราคาตามล็อตรับเข้า
+
+## 2026-11-24 แก้จำนวนยอดตั้งต้นตาม stock(4) หักเบิกเดิม
+- ผู้ใช้ยืนยันใช้ Excel เป็นยอดตั้งต้นแล้วหักที่เบิกไปแล้ว ไม่ใช่ทับยอดปัจจุบัน
+- แก้15รายการ: เพิ่มยอดตั้งต้น14รายการรวม429หน่วย และลดถุงพลาสติกใส20x30จาก10เป็น0; ยอดสุทธิเพิ่ม419
+- เพิ่ม14รายละเอียด/ล็อตในเอกสารยอดตั้งต้น199 และแก้ล็อต636/รายละเอียด1122เป็น0; คำนวณ PurchaseSubtotal199 ใหม่
+- คง StockIssueCost และรายการเบิกเดิม; ถ่านแพ2032เหลือ5, ตระกร้าถังขยะเล็กเหลือ1
+- ตรวจ343สินค้าที่จับคู่ได้และไม่ใช่แถวแดง: Balance=ยอดExcel-จำนวนที่เบิก และเท่ากับ FIFO RemainingQty
+- Backup: D:\Stock Issue System\.tmp\database-backups\stock4-opening-before-correction-20261124-124933.xml
+- Report: artifacts/stock4-opening-corrections-20261124.csv

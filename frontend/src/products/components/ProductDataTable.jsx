@@ -67,9 +67,9 @@ function MovementMiniTable({ columns, noDataText, rows }) {
           {[10, 25, 50].map((option) => <MenuItem key={option} value={option}>{option}</MenuItem>)}
         </TextField>
       </Stack>
-      <Box sx={{ border: '1px solid #cbd5e1', borderRadius: 1.5, overflow: 'hidden' }}>
+      <Box sx={{ border: '1px solid #cbd5e1', borderRadius: 1.5, maxHeight: 480, overflow: 'auto' }}>
         <Table size="small" sx={{ tableLayout: 'fixed', width: '100%' }}>
-        <TableHead>
+        <TableHead sx={{ position: 'sticky', top: 0, zIndex: 3 }}>
           <TableRow>
             {columns.map((column) => (
               <TableCell
@@ -286,7 +286,8 @@ function ProductDataTable({
       align: 'center',
       render: (row) => row.issueUnit || '-',
     },
-    { key: 'stockQty', label: 'ยอดคงเหลือ', width: 115 },
+    { key: 'stockQty', label: 'ยอดเบิกได้', width: 115 },
+    { key: 'pendingOpeningQty', label: 'ยอดรอต้นทุน', width: 120 },
     {
       key: 'minQty',
       label: 'Min Stock',
@@ -311,7 +312,9 @@ function ProductDataTable({
       render: (row) => {
         const stockQty = Number(row.stockQty ?? 0)
         const minQty = Number(row.minQty ?? 10)
-        const status = stockQty <= 0
+        const status = row.pendingOpeningQty > 0
+          ? { label: 'ไม่พร้อมเบิก', color: 'warning' }
+          : stockQty <= 0
           ? { color: 'error', label: 'หมด' }
           : stockQty <= minQty
             ? { color: 'warning', label: 'ใกล้หมด' }
@@ -324,7 +327,7 @@ function ProductDataTable({
       key: 'currentUnitCost',
       label: 'ต้นทุน FIFO',
       width: 115,
-      render: (row) => formatMoney(row.currentUnitCost),
+      render: (row) => row.pendingOpeningQty > 0 ? 'รอยืนยันต้นทุน' : formatMoney(row.currentUnitCost),
     },
     {
       key: 'costLots',

@@ -35,7 +35,7 @@ public sealed class FifoCostService(AppDbContext dbContext)
         {
             if (!products.TryGetValue(requirement.ProductId, out var product))
                 return $"ไม่พบข้อมูลสินค้า {requirement.ProductId} กรุณาตรวจสอบข้อมูลสินค้าก่อนเบิก";
-            var readinessError = ProductReadiness.Validate(product);
+            var readinessError = ProductReadiness.ValidateForIssue(product);
             if (readinessError is not null) return readinessError;
         }
         var lots = await dbContext.StockCostLots

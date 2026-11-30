@@ -400,6 +400,8 @@ function buildRequestSlipRowFromReport(report, requisitions) {
 
   return buildPrintableRowWithBacklog({
     createdAt: report.createdAt ?? relatedRequisition?.createdAt,
+    employeeId: relatedRequisition?.employeeId ?? relatedRequisition?.EmployeeId
+      ?? report.requesterId ?? report.requestEmployeeId ?? '',
     department: cleanReportDepartment(relatedRequisition?.department ?? report.department),
     employeeName: getTextValue(
       relatedRequisition?.employeeName,

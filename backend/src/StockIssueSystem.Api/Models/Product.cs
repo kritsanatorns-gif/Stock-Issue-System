@@ -25,6 +25,9 @@ public sealed class Product
 
     public decimal MinQty { get; set; } = 10;
 
+    // ยอดยกมาที่ยังไม่ทราบต้นทุน แยกจาก StockBalance/FIFO และยังห้ามเบิก
+    public int PendingOpeningQty { get; set; }
+
     [MaxLength(100)]
     public string Barcode { get; set; } = string.Empty;
 
