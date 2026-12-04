@@ -265,6 +265,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(header => header.RequesterName).HasMaxLength(100).HasDefaultValue("");
             entity.Property(header => header.IsUrgent).HasDefaultValue(false);
             entity.Property(header => header.UrgentRemark).HasMaxLength(500).HasDefaultValue("");
+            entity.Property(header => header.BacklogReason).HasMaxLength(500).HasDefaultValue("");
+            entity.Property(header => header.DenialReason).HasMaxLength(500).HasDefaultValue("");
             entity.Property(header => header.Remark).HasMaxLength(255);
             entity.Property(header => header.SourceRequisitionId);
             entity.Property(header => header.SupplierId);

@@ -4,6 +4,13 @@
   gap: 20px;
 }
 
+/* ช่องที่แก้ไขไม่ได้ไม่ควรแสดงเคอร์เซอร์สำหรับพิมพ์ข้อความ */
+.MuiDialog-root .MuiInputBase-root.Mui-disabled,
+.MuiDialog-root .MuiInputBase-input.Mui-disabled,
+.MuiDialog-root .MuiInputLabel-root.Mui-disabled {
+  cursor: default;
+}
+
 .inventory-workspace__header {
   align-items: flex-start;
   display: flex;

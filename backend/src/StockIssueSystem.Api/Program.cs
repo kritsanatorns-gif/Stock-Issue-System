@@ -109,6 +109,7 @@ app.Logger.LogInformation("Removing unused requisition header remark");
 await RemoveStockHeaderHrRemarkColumn(app);
 app.Logger.LogInformation("Preparing database schema: urgent requisitions");
 await EnsureStockHeaderUrgentColumns(app);
+await EnsureStockHeaderBacklogReasonColumn(app);
 app.Logger.LogInformation("Preparing database schema: requisition item remarks");
 await EnsureStockDetailRemarkColumn(app);
 app.Logger.LogInformation("Preparing database schema: document statuses");
@@ -707,6 +708,20 @@ static async Task RemoveStockHeaderHrRemarkColumn(WebApplication app)
             ALTER TABLE dbo.StockHeader DROP COLUMN HrRemark;
         END
     """);
+}
+
+static async Task EnsureStockHeaderBacklogReasonColumn(WebApplication app)
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await dbContext.Database.ExecuteSqlRawAsync("""
+        IF COL_LENGTH(N'dbo.StockHeader', N'BacklogReason') IS NULL
+            ALTER TABLE dbo.StockHeader ADD BacklogReason nvarchar(500) NOT NULL
+                CONSTRAINT DF_StockHeader_BacklogReason DEFAULT N'';
+        IF COL_LENGTH(N'dbo.StockHeader', N'DenialReason') IS NULL
+            ALTER TABLE dbo.StockHeader ADD DenialReason nvarchar(500) NOT NULL
+                CONSTRAINT DF_StockHeader_DenialReason DEFAULT N'';
+        """);
 }
 
 static async Task EnsureStockHeaderUrgentColumns(WebApplication app)

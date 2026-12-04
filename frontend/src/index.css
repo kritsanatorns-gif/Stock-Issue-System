@@ -113,3 +113,19 @@ body {
     width: calc(100vw - 24px) !important;
   }
 }
+/* ช่องที่ปิดการแก้ไขไม่รับโฟกัสหรือแสดงขีดเคอร์เซอร์ข้อความ */
+.MuiInputBase-root.Mui-disabled,
+.MuiInputBase-root.Mui-disabled input,
+.MuiInputBase-root.Mui-disabled textarea,
+.MuiInputBase-root.Mui-disabled .MuiSelect-select {
+  caret-color: transparent;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.MuiInputBase-root.Mui-disabled input,
+.MuiInputBase-root.Mui-disabled textarea {
+  pointer-events: none;
+}
+

@@ -54,6 +54,12 @@ public sealed class StockHeader
     [MaxLength(500)]
     public string UrgentRemark { get; set; } = string.Empty;
 
+    [MaxLength(500)]
+    public string BacklogReason { get; set; } = string.Empty;
+
+    [MaxLength(500)]
+    public string DenialReason { get; set; } = string.Empty;
+
     [MaxLength(255)]
     public string Remark { get; set; } = string.Empty;
 

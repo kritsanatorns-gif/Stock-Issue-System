@@ -856,10 +856,6 @@ const RequestProductGrid = memo(function RequestProductGrid({ products, selected
                               tabIndex={-1}
                             />
                           </Stack>
-                          <Typography sx={{ color: '#64748b', fontSize: 12, mb: 1 }}>
-                            {product.productId}
-                          </Typography>
-
                           <Stack alignItems="flex-start" gap={0.75} sx={{ mb: 1 }}>
                             <Chip label={product.category} size="small" />
                             <Chip color={stockStatus.color} label={stockStatus.label} size="small" />

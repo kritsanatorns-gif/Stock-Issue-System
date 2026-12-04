@@ -278,6 +278,8 @@ public sealed class RequisitionsController(
         }
 
         var deniedItems = request.Items.Where(item => item.Denied).ToList();
+        if (deniedItems.Any(item => string.IsNullOrWhiteSpace(item.Remark) || item.Remark.Trim().Length > 500))
+            return BadRequest("กรุณาระบุเหตุผลที่ไม่อนุมัติของแต่ละรายการ ไม่เกิน 500 ตัวอักษร");
         if (requisition.Status == RequisitionStatuses.Backlog && deniedItems.Count > 0)
             return BadRequest("คำขอสถานะค้างไม่สามารถบันทึกไม่อนุมัติได้");
         if (request.Items.GroupBy(item => item.DetailId).Any(group => group.Count() > 1)
@@ -431,6 +433,11 @@ public sealed class RequisitionsController(
             return BadRequest("This request is not waiting for picking.");
         }
 
+        var backlogReason = request.Remark?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(backlogReason) || backlogReason.Length > 500)
+            return BadRequest("กรุณาระบุเหตุผลที่ยังไม่จ่าย ไม่เกิน 500 ตัวอักษร");
+
+        requisition.BacklogReason = backlogReason;
         requisition.Status = RequisitionStatuses.Backlog;
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -470,6 +477,10 @@ public sealed class RequisitionsController(
             return BadRequest("This request cannot be rejected in its current status.");
         }
 
+        if (string.IsNullOrWhiteSpace(request.Remark) || request.Remark.Trim().Length > 500)
+            return BadRequest("กรุณาระบุเหตุผลที่ไม่อนุมัติ ไม่เกิน 500 ตัวอักษร");
+
+        requisition.DenialReason = request.Remark.Trim();
         foreach (var detail in requisition.Details.Where(detail => RequisitionProgress.GetBacklogQty(detail) > 0))
         {
             RequisitionProgress.RecordDenial(detail);
@@ -493,6 +504,8 @@ public sealed class RequisitionsController(
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         if (request.EmployeeId <= 0) return BadRequest("Employee ID is required.");
+        if (string.IsNullOrWhiteSpace(request.Remark) || request.Remark.Trim().Length > 500)
+            return BadRequest("กรุณาระบุเหตุผลที่ไม่อนุมัติ ไม่เกิน 500 ตัวอักษร");
 
         var requisition = await dbContext.StockHeaders
             .Include(header => header.Details)
@@ -744,6 +757,8 @@ public sealed class RequisitionsController(
             TotalFulfilledQty = header.Details.Sum(RequisitionProgress.GetFulfilledQty),
             TotalBacklogQty = header.Details.Sum(RequisitionProgress.GetBacklogQty),
             UrgentRemark = header.UrgentRemark,
+            BacklogReason = header.BacklogReason,
+            DenialReason = header.DenialReason,
             UserRemark = userRemark,
             Items = header.Details.OrderBy(detail => detail.DetailId).Select((detail, index) => new
             {
