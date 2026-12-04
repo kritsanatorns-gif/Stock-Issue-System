@@ -62,6 +62,8 @@ function normalizeRequisition(row) {
 
   return {
     approvedAt: row.approvedAt ?? row.ApprovedAt ?? null,
+    backlogReason: row.backlogReason ?? row.BacklogReason ?? '',
+    denialReason: row.denialReason ?? row.DenialReason ?? '',
     createdAt: row.createdAt ?? row.CreatedAt ?? '',
     department,
     division,
@@ -1208,8 +1210,16 @@ function RequestHistoryPage() {
                 </Alert>
               ) : null}
               {selectedRow.remark ? <Alert severity="info">{selectedRow.remark}</Alert> : null}
+              {selectedRow.statusId === 8 || selectedRow.backlogReason ? (
+                <Alert severity="warning">เหตุผลที่ยังไม่จ่าย: {selectedRow.backlogReason || 'ยังไม่ได้ระบุเหตุผล'}</Alert>
+              ) : null}
+              {selectedRow.statusId === 9 && selectedRow.denialReason ? (
+                <Alert severity="error">เหตุผลที่ไม่อนุมัติทั้งคำขอ: {selectedRow.denialReason}</Alert>
+              ) : null}
               <AppTable
-                columns={detailColumns}
+                columns={selectedRow.statusId === 9 && selectedRow.denialReason && selectedRow.items.every((item) => item.denyRemark === selectedRow.denialReason)
+                  ? detailColumns.filter((column) => column.key !== 'denyRemark')
+                  : detailColumns}
                 getRowSx={(item) => {
                   const denied = selectedRow.statusId === 9 || Number(item.deniedQty) > 0
                   const pending = Number(item.backlogQty) > 0

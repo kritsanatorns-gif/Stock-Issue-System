@@ -64,6 +64,7 @@ function normalizeRequisition(row) {
 
   return {
     approvedAt: row.approvedAt ?? row.ApprovedAt ?? null,
+    backlogReason: row.backlogReason ?? row.BacklogReason ?? '',
     createdAt: row.createdAt ?? row.CreatedAt ?? '',
     // StockHeader.Department เก็บฝ่าย, StockHeader.Division เก็บแผนก
     department: row.division ?? row.Division ?? '',
@@ -324,6 +325,13 @@ function ApprovalsPage() {
       }))
       .filter((item) => item.quantity > 0 || item.denied)
 
+    const missingDenialReason = items.find((item) => item.denied && !item.remark)
+    if (missingDenialReason) {
+      const product = selectedRow.items.find((item) => item.detailId === missingDenialReason.detailId)
+      await Swal.fire({ title: 'กรุณาระบุเหตุผลที่ไม่อนุมัติ', text: `กรอกหมายเหตุรายการของสินค้า ${product?.productName || ''}`, icon: 'warning', customClass: { container: 'stock-swal-container' } })
+      return
+    }
+
     if (items.length === 0) {
       await Swal.fire({
         confirmButtonText: 'ตกลง',
@@ -390,6 +398,12 @@ function ApprovalsPage() {
     const result = await Swal.fire({
       cancelButtonText: 'ยกเลิก',
       confirmButtonText: 'เก็บเป็นรายการค้าง',
+      input: 'textarea',
+      inputLabel: 'เหตุผลที่ยังไม่จ่าย',
+      inputPlaceholder: 'เช่น สินค้าหมด รอรับสินค้าเข้า',
+      inputValue: selectedRow.backlogReason || '',
+      inputAttributes: { maxlength: '500' },
+      inputValidator: (value) => !value?.trim() ? 'กรุณาระบุเหตุผลที่ยังไม่จ่าย' : undefined,
       customClass: {
         container: 'stock-swal-container',
       },
@@ -406,6 +420,7 @@ function ApprovalsPage() {
     try {
       await keepRequisitionBacklog(selectedRow.headerId, {
         employeeId,
+        remark: result.value.trim(),
       })
 
       setSelectedRow(null)
@@ -429,6 +444,11 @@ function ApprovalsPage() {
       cancelButtonText: 'ยกเลิก',
       confirmButtonColor: '#dc2626',
       confirmButtonText: 'ไม่อนุมัติ',
+      input: 'textarea',
+      inputLabel: 'เหตุผลที่ไม่อนุมัติ',
+      inputPlaceholder: 'ระบุเหตุผลที่ไม่อนุมัติคำขอ',
+      inputAttributes: { maxlength: '500' },
+      inputValidator: (value) => !value?.trim() ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : undefined,
       customClass: {
         container: 'stock-swal-container',
       },
@@ -445,6 +465,7 @@ function ApprovalsPage() {
     try {
       await denyRequisition(selectedRow.headerId, {
         employeeId,
+        remark: result.value.trim(),
       })
 
       setSelectedRow(null)
@@ -569,8 +590,10 @@ function ApprovalsPage() {
       title: 'ยืนยันไม่อนุมัติสินค้า',
       text: `สินค้า “${item.productName}” จำนวน ${item.backlogQty} ${item.unit}`,
       input: 'textarea',
-      inputLabel: 'หมายเหตุไม่อนุมัติ (ถ้ามี)',
+      inputLabel: 'เหตุผลที่ไม่อนุมัติ',
       inputPlaceholder: 'ระบุเหตุผลที่ไม่อนุมัติสินค้า',
+      inputAttributes: { maxlength: '500' },
+      inputValidator: (value) => !value?.trim() ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : undefined,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonText: 'บันทึกไม่อนุมัติ',
@@ -929,6 +952,7 @@ function ApprovalsPage() {
                 </Alert>
               ) : null}
               {selectedRow.remark ? <Alert severity="info">{selectedRow.remark}</Alert> : null}
+              {selectedRow.backlogReason ? <Alert severity="warning">เหตุผลที่ยังไม่จ่าย: {selectedRow.backlogReason}</Alert> : null}
               <Alert severity="info">
                 {selectedRow.statusId === 10
                   ? 'รอ HR อนุมัติคำขอเบิก เมื่ออนุมัติจะเปลี่ยนเป็นรอจัดของและเริ่มนับระยะเวลารอ โดยยังไม่ตัดสต๊อก'
