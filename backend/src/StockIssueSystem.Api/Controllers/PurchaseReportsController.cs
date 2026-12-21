@@ -31,8 +31,9 @@ public sealed class PurchaseReportsController(AppDbContext dbContext, IConfigura
             from detail in dbContext.StockDetails.AsNoTracking()
             join header in dbContext.StockHeaders.AsNoTracking() on detail.HeaderId equals header.HeaderId
             where header.TransactionDate >= firstCutoff
-                && header.Status != StockHeaderStatuses.Cancelled
-                && (header.DocType == "RECEIVE" || header.DocType == "ISSUE")
+                && (header.DocType == "RECEIVE_RETURN"
+                    || (header.DocType == "RECEIVE" && (header.Status != StockHeaderStatuses.Cancelled || header.CancelNo == ""))
+                    || (header.DocType == "ISSUE" && header.Status != StockHeaderStatuses.Cancelled))
             select new { detail.ProductId, detail.Qty, header.DocType, header.TransactionDate }
         ).ToListAsync();
 
@@ -55,7 +56,7 @@ public sealed class PurchaseReportsController(AppDbContext dbContext, IConfigura
                 .GroupBy(row => row.ProductId)
                 .ToDictionary(
                     group => group.Key,
-                    group => group.Sum(row => row.DocType == "ISSUE" ? row.Qty : -row.Qty));
+                    group => group.Sum(row => row.DocType == "RECEIVE" ? -row.Qty : row.Qty));
             var productsAtPeriodEnd = products.Where(product => product.CreatedDate < cutoff).ToList();
             var statusCounts = productsAtPeriodEnd.Select(product =>
             {

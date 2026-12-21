@@ -15,6 +15,7 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
 {
     private const string MainLocationId = "MAIN";
     private const string ReceiveDocType = "RECEIVE";
+    private const string ReturnDocType = "RECEIVE_RETURN";
     private const int StockCostLotCancelledStatus = 2;
 
     private sealed record EmployeeReportInfo(string Name, string Department);
@@ -22,11 +23,12 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<StockIssueDto>>> GetStockReceives(
         [FromQuery] DateTime? startDate,
-        [FromQuery] DateTime? endDate)
+        [FromQuery] DateTime? endDate,
+        [FromQuery] bool includeReversals = false)
     {
         var query = dbContext.StockHeaders
             .Include(header => header.Details)
-            .Where(header => header.DocType == ReceiveDocType)
+            .Where(header => header.DocType == ReceiveDocType || (includeReversals && header.DocType == ReturnDocType))
             .AsQueryable();
 
         if (startDate is not null)
@@ -111,7 +113,7 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
         await UpsertProducts(request);
 
         var transactionDate = ThailandDateTime.FromClient(request.CreatedAt);
-        var vatRate = await dbContext.VatSettings.AsNoTracking()
+        var vatRate = request.VatRate ?? await dbContext.VatSettings.AsNoTracking()
             .Where(setting => setting.EffectiveFrom <= transactionDate.Date)
             .OrderByDescending(setting => setting.EffectiveFrom)
             .Select(setting => (decimal?)setting.VatRate)
@@ -207,6 +209,8 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
             return BadRequest("Employee ID is required.");
         }
 
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
         var report = await dbContext.StockHeaders
             .Include(header => header.Details)
             .FirstOrDefaultAsync(header => header.HeaderId == headerId && header.DocType == ReceiveDocType);
@@ -227,8 +231,6 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
         {
             return BadRequest(quantityError);
         }
-
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
         var cancelError = await ValidateReceiveCanBeCancelled(report, cancelQuantities, isFullCancel);
 
@@ -392,6 +394,11 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
         var costLots = await dbContext.StockCostLots
             .Where(lot => detailIds.Contains(lot.ReceiveDetailId) && lot.Status == 1)
             .ToListAsync();
+
+        if (cancelQuantities.Keys.Any(detailId => costLots.Count(lot => lot.ReceiveDetailId == detailId) != 1))
+        {
+            return "ไม่พบล็อตต้นทุนที่ถูกต้องครบทุกรายการ จึงไม่สามารถถอยยอดทั้งใบได้";
+        }
 
         foreach (var lot in costLots)
         {
@@ -635,6 +642,11 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
 
     private static string? ValidateRequest(CreateStockIssueDto request)
     {
+        if (request.VatRate is decimal vatRate
+            && (vatRate < 0 || vatRate > 100 || decimal.Round(vatRate, 2) != vatRate))
+        {
+            return "อัตรา VAT ต้องอยู่ระหว่าง 0 ถึง 100 และมีทศนิยมไม่เกิน 2 ตำแหน่ง";
+        }
         // เปรียบเทียบเฉพาะวันตามเวลาไทย อนุญาตย้อนหลังและวันนี้ แต่ห้ามวันล่วงหน้า
         var today = ThailandDateTime.FromClient(DateTime.UtcNow).Date;
         if (ThailandDateTime.FromClient(request.CreatedAt).Date > today)
@@ -703,14 +715,17 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
                     ProductName = string.IsNullOrWhiteSpace(detail.ProductName)
                         ? product?.ProductName ?? detail.ProductId
                         : detail.ProductName,
+                    ReversibleQty = costLot?.Status == 1 ? Math.Min(costLot.RemainingQty, balance?.Qty ?? 0) : 0,
+                    ReversedQty = costLot is null ? 0 : costLot.Status == StockCostLotCancelledStatus
+                        ? detail.Qty : detail.Qty - costLot.OriginalQty,
                     Quantity = detail.Qty,
                     ReceiveQuantity = detail.ReceiveQty,
                     ReceiveUnit = detail.ReceiveUnit,
                     StockQty = balance?.Qty ?? 0,
-                    TotalCost = costLot is null ? 0 : detail.Qty * costLot.UnitCost,
-                    UnitCost = costLot?.UnitCost ?? 0,
+                    TotalCost = report.DocType == ReturnDocType ? TryParseCost(detail.CostLot) : detail.Qty * (costLot?.UnitCost ?? 0),
+                    UnitCost = report.DocType == ReturnDocType && detail.Qty > 0 ? TryParseCost(detail.CostLot) / detail.Qty : costLot?.UnitCost ?? 0,
                     UnitVat = costLot?.UnitVat ?? 0,
-                    TotalVat = costLot?.VatAmount ?? 0,
+                    TotalVat = costLot is null ? 0 : VatCalculator.Money(TryParseCost(detail.CostLot) * costLot.VatRate / 100m),
                     Unit = detail.Unit,
                 };
             })
@@ -728,7 +743,8 @@ public sealed class StockReceiveController(AppDbContext dbContext, ProductImageS
             CreatedAt = report.TransactionDate,
             Department = report.Remark,
             Division = report.Department,
-            DocumentNo = string.IsNullOrWhiteSpace(report.ReceiveNo) ? report.HeaderId.ToString() : report.ReceiveNo,
+            SourceReceiveNo = report.SourceReceiveNo,
+            DocumentNo = report.DocType == ReturnDocType ? report.CancelNo : string.IsNullOrWhiteSpace(report.ReceiveNo) ? report.HeaderId.ToString() : report.ReceiveNo,
             CancelNo = report.CancelNo,
             PoInvoiceNo = report.PoInvoiceNo,
             EmployeeId = parsedEmployeeId,

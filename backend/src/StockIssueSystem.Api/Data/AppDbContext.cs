@@ -254,6 +254,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(header => header.PoInvoiceNo).HasMaxLength(100).HasDefaultValue("");
             entity.Property(header => header.RequestNo).HasMaxLength(30).HasDefaultValue("");
             entity.Property(header => header.ReceiveNo).HasMaxLength(30).HasDefaultValue("");
+            entity.Property(header => header.SourceReceiveNo).HasMaxLength(30).HasDefaultValue("");
             entity.Property(header => header.CancelNo).HasMaxLength(30).HasDefaultValue("");
             entity.Property(header => header.AdjustNo).HasMaxLength(30).HasDefaultValue("");
             entity.Property(header => header.EmployeeId).HasMaxLength(20).IsRequired();

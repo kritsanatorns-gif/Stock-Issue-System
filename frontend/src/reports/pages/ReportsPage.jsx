@@ -499,7 +499,7 @@ function flattenIssueRows(reports) {
   return reports.filter(isReportableIssue).flatMap((report) =>
     (report.items ?? []).map((item) => ({
       createdAt: report.createdAt,
-      department: cleanReportDepartment(report.department),
+      department: `${cleanReportDepartment(report.department)}${(report.isHousekeeping ?? report.IsHousekeeping) ? ' (งานบ้าน)' : ''}`,
       division: String(report.division ?? '').trim() || 'ข้อมูล',
       category: String(item.category ?? item.Category ?? '').trim() || 'ข้อมูล',
       documentNo: report.documentNo,

@@ -28,6 +28,8 @@ public sealed class StockDetail
 
     public int Qty { get; set; }
 
+    public int? SourceReceiveDetailId { get; set; }
+
     public int? FulfilledQty { get; set; }
 
     public int? DeniedQty { get; set; }

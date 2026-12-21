@@ -73,6 +73,7 @@ function normalizeRequisition(row) {
     employeeName: row.employeeName ?? row.EmployeeName ?? '',
     headerId: row.headerId ?? row.HeaderId ?? '',
     isUrgent: Boolean(row.isUrgent ?? row.IsUrgent ?? false),
+    isHousekeeping: Boolean(row.isHousekeeping ?? row.IsHousekeeping ?? false),
     items,
     remark: row.remark ?? row.Remark ?? '',
     requestNo: row.requestNo ?? row.RequestNo ?? '',
@@ -175,7 +176,11 @@ function getRequestStatusMeta(row) {
 }
 
 function getRequestSlipStamp(row) {
-  return [Boolean(row.isUrgent ?? row.IsUrgent) ? 'ด่วน' : '', getRequisitionStatusLabel(row)].filter(Boolean).join(' / ')
+  return [
+    (row.isUrgent ?? row.IsUrgent) ? 'ด่วน' : '',
+    (row.isHousekeeping ?? row.IsHousekeeping) ? 'งานบ้าน' : '',
+    getRequisitionStatusLabel(row),
+  ].filter(Boolean).join(' / ')
 }
 
 function getRequestSlipStampColor(slipStamp) {
@@ -325,7 +330,7 @@ function printHistorySlipLegacy(row) {
   const modeConfig = getSlipModeConfig()
   const isBacklogDocument = Number(row.statusId ?? row.StatusId ?? 0) === 8
     || String(row.status ?? row.Status ?? '').includes('ค้าง')
-  const documentTitle = 'ใบเบิกของ'
+  const documentTitle = row.isHousekeeping ?? row.IsHousekeeping ? 'ใบเบิกงานบ้าน' : 'ใบเบิกของ'
   const displayRows = getSlipRowsForMode(slipRows, isBacklogDocument)
   const showBacklogColumns = isBacklogDocument
   const fixedRowCount = 15
@@ -584,7 +589,7 @@ function buildRequestPdfHtml(row) {
   const modeConfig = getSlipModeConfig()
   const isBacklogDocument = Number(row.statusId ?? row.StatusId ?? 0)
     === 8 || String(row.status ?? row.Status ?? '').includes('ค้าง')
-  const documentTitle = 'ใบเบิกของ'
+  const documentTitle = row.isHousekeeping ?? row.IsHousekeeping ? 'ใบเบิกงานบ้าน' : 'ใบเบิกของ'
   const displayRows = getSlipRowsForMode(slipRows, isBacklogDocument)
   const showBacklogColumns = isBacklogDocument
 
@@ -818,7 +823,7 @@ export function printHistorySlip(row) {
     <html lang="th">
       <head>
         <meta charset="utf-8" />
-        <title>ใบเบิกของ</title>
+        <title>${row.isHousekeeping ?? row.IsHousekeeping ? 'ใบเบิกงานบ้าน' : 'ใบเบิกของ'}</title>
         <style>
           @page { size: A4 portrait; margin: 0; }
           body { margin: 0; }
@@ -1209,6 +1214,7 @@ function RequestHistoryPage() {
                   </Typography>
                 </Alert>
               ) : null}
+              {selectedRow.isHousekeeping ? <Alert severity="info">ประเภทงาน: งานบ้าน</Alert> : null}
               {selectedRow.remark ? <Alert severity="info">{selectedRow.remark}</Alert> : null}
               {selectedRow.statusId === 8 || selectedRow.backlogReason ? (
                 <Alert severity="warning">เหตุผลที่ยังไม่จ่าย: {selectedRow.backlogReason || 'ยังไม่ได้ระบุเหตุผล'}</Alert>

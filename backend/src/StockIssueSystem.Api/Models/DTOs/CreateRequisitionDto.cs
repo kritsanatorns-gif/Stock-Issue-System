@@ -10,6 +10,7 @@ public sealed class CreateRequisitionDto
     public string UnitName { get; set; } = string.Empty;
     public string RequesterName { get; set; } = string.Empty;
     public bool IsUrgent { get; set; }
+    public bool? IsHousekeeping { get; set; }
     public string UrgentRemark { get; set; } = string.Empty;
     public string Remark { get; set; } = string.Empty;
     public IReadOnlyList<CreateStockIssueDetailDto> Items { get; set; } = [];

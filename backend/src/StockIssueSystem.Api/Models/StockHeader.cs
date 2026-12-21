@@ -23,6 +23,9 @@ public sealed class StockHeader
     public string ReceiveNo { get; set; } = string.Empty;
 
     [MaxLength(30)]
+    public string SourceReceiveNo { get; set; } = string.Empty;
+
+    [MaxLength(30)]
     public string CancelNo { get; set; } = string.Empty;
 
     [MaxLength(30)]
@@ -50,6 +53,7 @@ public sealed class StockHeader
     public string RequesterName { get; set; } = string.Empty;
 
     public bool IsUrgent { get; set; }
+    public bool IsHousekeeping { get; set; }
 
     [MaxLength(500)]
     public string UrgentRemark { get; set; } = string.Empty;
