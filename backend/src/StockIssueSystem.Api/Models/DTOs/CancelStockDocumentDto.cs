@@ -12,5 +12,6 @@ public sealed class CancelStockDocumentItemDto
 {
     public int DetailId { get; set; }
     public string Code { get; set; } = string.Empty;
+    public int? ExpectedReversedQty { get; set; }
     public decimal Quantity { get; set; }
 }

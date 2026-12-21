@@ -106,9 +106,35 @@
 }
 
 .inventory-workspace__receive-summary-list {
-  max-height: 360px;
+  max-height: max(360px, calc(100vh - 400px));
   overflow-y: auto;
   padding-right: 4px;
+}
+
+@media (min-width: 1200px) {
+  .inventory-workspace__side-column--receive {
+    position: relative;
+  }
+
+  .inventory-workspace__side-column--receive .inventory-workspace__side-stack {
+    position: absolute;
+    inset: 0 0 0 16px;
+  }
+
+  .inventory-workspace__side-column--receive .inventory-workspace__panel-card,
+  .inventory-workspace__side-column--receive .inventory-workspace__side-content,
+  .inventory-workspace__side-column--receive .inventory-workspace__side-body {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .inventory-workspace__side-column--receive .inventory-workspace__receive-summary-list {
+    flex: 1 1 0;
+    max-height: none;
+    min-height: 100px;
+  }
 }
 
 .inventory-workspace__receive-summary-item {

@@ -276,10 +276,15 @@ function escapeHtml(value) {
     .replaceAll("'", '&#039;')
 }
 
-function buildDocumentRows(reports) {
+function buildDocumentRows(reports, requisitions) {
   return reports.map((report) => {
     const items = (report.items ?? []).map(normalizeReportItem)
     const sortId = getIdSortValue(report.headerId, report.documentId, report.documentNo, report.requestNo)
+    const requisition = report.documentType === 'ISSUE'
+      ? findRelatedRequisition(report, requisitions)
+      : null
+    const requestDepartment = requisition?.department ?? requisition?.Department
+      ?? (isReversedStatus(report.status) ? '' : report.department)
 
     return {
       createdAt: report.createdAt,
@@ -294,9 +299,10 @@ function buildDocumentRows(reports) {
         ? getTextValue(report.unitName, report.UnitName, '-')
         : '-',
       requestDepartment: (report.documentType ?? 'ISSUE') === 'ISSUE'
-        ? cleanReportDepartment(report.department)
+        ? (requestDepartment ? cleanReportDepartment(requestDepartment) : '-')
         : '-',
       status: report.status,
+      cancelNo: report.cancelNo,
       sortId,
       totalCost: items.reduce((total, item) => total + Number(item.totalCost ?? 0), 0),
       totalItems: items.length,
@@ -307,6 +313,10 @@ function buildDocumentRows(reports) {
 
 function isReversedStatus(status) {
   return ['ถอยยอด', 'ถอยยอดบางส่วน', 'ยกเลิก'].includes(String(status ?? '').trim())
+}
+
+function isCancellationDocument(report) {
+  return isReversedStatus(report.status) && Boolean(report.cancelNo)
 }
 
 function getBacklogFollowUp(backlogDays) {
@@ -402,6 +412,7 @@ function buildRequestSlipRowFromReport(report, requisitions) {
     createdAt: report.createdAt ?? relatedRequisition?.createdAt,
     employeeId: relatedRequisition?.employeeId ?? relatedRequisition?.EmployeeId
       ?? report.requesterId ?? report.requestEmployeeId ?? '',
+    isHousekeeping: Boolean(relatedRequisition?.isHousekeeping ?? relatedRequisition?.IsHousekeeping ?? report.isHousekeeping ?? report.IsHousekeeping ?? false),
     department: cleanReportDepartment(relatedRequisition?.department ?? report.department),
     employeeName: getTextValue(
       relatedRequisition?.employeeName,
@@ -459,7 +470,7 @@ function flattenBacklogRows(requisitions) {
 async function getHistoryReports(params) {
   const [stockIssues, stockReceives, stockAdjustments] = await Promise.all([
     getStockIssues(params),
-    getStockReceives(params),
+    getStockReceives({ ...params, includeReversals: true }),
     getStockAdjustments(params),
   ])
 
@@ -471,8 +482,8 @@ async function getHistoryReports(params) {
     })),
     ...(stockReceives ?? []).map((report) => ({
       ...report,
-      documentType: 'RECEIVE',
-      documentTypeLabel: 'รับเข้า',
+      documentType: report.sourceReceiveNo ? 'RECEIVE_RETURN' : 'RECEIVE',
+      documentTypeLabel: report.sourceReceiveNo ? 'ถอยยอดรับเข้า' : 'รับเข้า',
     })),
     ...(stockAdjustments ?? []).map((report) => ({
       ...report,
@@ -490,13 +501,13 @@ async function getHistoryReports(params) {
 function getDocumentLabels(report) {
   const isReceive = report.documentType === 'RECEIVE'
   const isAdjust = report.documentType === 'ADJUST'
-  const isCancelled = isReversedStatus(report.status)
+  const isCancelled = isCancellationDocument(report)
 
   return {
-    actorLabel: isAdjust ? 'ผู้ปรับสต๊อก' : isReceive ? 'ผู้รับเข้า' : 'ผู้จ่ายสินค้า',
-    departmentLabel: isAdjust || isReceive ? 'หมายเหตุ' : 'แผนกผู้เบิก',
+    actorLabel: report.sourceReceiveNo ? 'ผู้ถอยยอด' : isAdjust ? 'ผู้ปรับสต๊อก' : isReceive ? 'ผู้รับเข้า' : 'ผู้จ่ายสินค้า',
+    departmentLabel: report.sourceReceiveNo || isAdjust || isReceive ? 'หมายเหตุ' : 'แผนกผู้เบิก',
     printLabel: isCancelled ? 'พิมพ์ใบถอยยอด' : isAdjust ? 'พิมพ์ใบปรับสต๊อก' : isReceive ? 'พิมพ์ใบรับเข้า' : 'พิมพ์ใบเบิก',
-    title: isAdjust ? 'ใบปรับสต๊อก' : isReceive ? 'ใบรับเข้าสินค้า' : 'ใบเบิกสินค้า',
+    title: report.sourceReceiveNo ? 'ใบถอยยอดรับเข้า' : isAdjust ? 'ใบปรับสต๊อก' : isReceive ? 'ใบรับเข้าสินค้า' : 'ใบเบิกสินค้า',
   }
 }
 
@@ -611,7 +622,7 @@ function buildCancelSlipContentHtml(report) {
       <header class="receive-summary__header"><h1>รายงานสรุปการถอยยอดสินค้า</h1><p>ระบบเบิกสินค้าสำนักงาน</p></header>
       <section class="receive-summary__meta">
         <span>เลขที่ใบถอยยอด: ${escapeHtml(report.cancelNo || '-')}</span>
-        <span>อ้างอิง: ${escapeHtml(report.documentNo || '-')}</span>
+        <span>อ้างอิง: ${escapeHtml(report.sourceReceiveNo || report.documentNo || '-')}</span>
         <span>ประเภท: ถอยยอด</span>
       </section>
       <h3>รายละเอียดการถอยยอด</h3>
@@ -1042,13 +1053,13 @@ function ReportsPage() {
               ? report.documentType === 'RECEIVE'
               : reportType === 'stockAdjust'
                 ? report.documentType === 'ADJUST'
-                : isReversedStatus(report.status)
+                : isCancellationDocument(report)
 
       return matchesStart && matchesEnd && matchesType
     })
   }, [endDate, reportType, reports, startDate])
 
-  const documentRows = useMemo(() => buildDocumentRows(filteredReports), [filteredReports])
+  const documentRows = useMemo(() => buildDocumentRows(filteredReports, requisitions), [filteredReports, requisitions])
   const backlogRows = useMemo(() => flattenBacklogRows(requisitions), [requisitions])
   const reportDetailRows = useMemo(() => {
     if (reportType === 'all') return []
@@ -1106,7 +1117,7 @@ function ReportsPage() {
 
     const documentCount = documentRows.length
     const receiveCount = documentRows.filter(
-      (report) => report.documentType === 'RECEIVE' && !isReversedStatus(report.status),
+      (report) => report.documentType === 'RECEIVE' && !isCancellationDocument(report),
     ).length
     const issueCount = documentRows.filter(
       (report) => report.documentType === 'ISSUE' && !isReversedStatus(report.status),
@@ -1114,7 +1125,7 @@ function ReportsPage() {
     const adjustCount = documentRows.filter(
       (report) => report.documentType === 'ADJUST' && !isReversedStatus(report.status),
     ).length
-    const reverseCount = documentRows.filter((report) => isReversedStatus(report.status)).length
+    const reverseCount = documentRows.filter(isCancellationDocument).length
 
     return [
       { label: 'งานทั้งหมด', value: documentCount.toLocaleString('th-TH') },
@@ -1743,6 +1754,9 @@ function ReportsPage() {
                     </Typography>
                   </Grid>
                 )}
+                {selectedReport.sourceReceiveNo && <Grid size={3}>
+                  <Typography>อ้างอิงใบรับเข้า {selectedReport.sourceReceiveNo}</Typography>
+                </Grid>}
                 {isReversedStatus(selectedReport.status) && selectedReport.cancelNo && (
                   <Grid size={3}>
                     <Typography sx={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>เลขที่ใบถอยยอด</Typography>
@@ -1754,7 +1768,11 @@ function ReportsPage() {
               </Grid>
 
               <AppTable
-                columns={issueSlipColumns}
+                columns={selectedReport.documentType === 'RECEIVE' ? [
+                  ...issueSlipColumns,
+                  { key: 'reversedQty', label: 'ถอยแล้ว', width: 100 },
+                  { key: 'reversibleQty', label: 'ถอยได้', width: 100 },
+                ] : issueSlipColumns}
                 maxHeight={430}
                 noDataText="ไม่พบรายการสินค้าในเอกสาร"
                 rowKey="lineNo"
@@ -1813,7 +1831,7 @@ function ReportsPage() {
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Alert severity="warning">
               {selectedReport?.documentType === 'RECEIVE'
-                ? 'กรณีรับเข้าผิด ให้ถอยยอดใบรับเข้านี้ แล้วรับเข้าใหม่ด้วยข้อมูลที่ถูกต้อง'
+                ? 'ถอยยอดรับเข้าทั้งใบได้เมื่อสินค้าทุกรายการในล็อตยังไม่ถูกจ่ายออก'
                 : 'การถอยยอดใบเบิกจะคืนสต๊อกและคืน FIFO lot ตามรายการในเอกสารนี้'}
             </Alert>
             <Box>
@@ -1824,9 +1842,13 @@ function ReportsPage() {
                 {selectedReport?.documentTypeLabel || '-'} #{selectedReport?.documentNo || '-'}
               </Typography>
             </Box>
-            <Alert severity="info">
+            {selectedReport?.documentType === 'RECEIVE' ? (
+              <Stack spacing={2}>
+                <Alert severity="info">ระบบจะถอยยอดรับเข้าทั้งใบ และตรวจสอบยอดคงเหลือของแต่ละรายการก่อนบันทึก</Alert>
+              </Stack>
+            ) : <Alert severity="info">
               ระบบจะถอยยอดทั้งเอกสารเท่านั้น หากต้องการแก้ข้อมูลให้ทำรายการใหม่หลังถอยยอดเรียบร้อย
-            </Alert>
+            </Alert>}
             <TextField
               autoFocus
               fullWidth

@@ -2,6 +2,8 @@ namespace StockIssueSystem.Api.Models.DTOs;
 
 public sealed class StockIssueDetailDto
 {
+    public int ReversibleQty { get; set; }
+    public int ReversedQty { get; set; }
     public decimal UnitVat { get; set; }
     public decimal TotalVat { get; set; }
     public decimal UnitCostIncludingVat => UnitCost + UnitVat;

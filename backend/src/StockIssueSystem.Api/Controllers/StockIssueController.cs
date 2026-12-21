@@ -580,6 +580,7 @@ public sealed class StockIssueController(AppDbContext dbContext, FifoCostService
 
         return new StockIssueDto
         {
+            IsHousekeeping = report.IsHousekeeping,
             HeaderId = report.HeaderId,
             CreatedAt = report.TransactionDate,
             Department = report.Remark,

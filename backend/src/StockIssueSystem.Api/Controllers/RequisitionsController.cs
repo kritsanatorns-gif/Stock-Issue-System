@@ -144,6 +144,13 @@ public sealed class RequisitionsController(
         var products = await GetProducts(request.Items);
         var requester = GetRequesterKey(request);
         var unitRef = request.UnitRef.Trim();
+        var canChooseHousekeeping = request.Department.Trim().Equals("PN", StringComparison.OrdinalIgnoreCase)
+            && request.Division.Trim().Equals("PP", StringComparison.OrdinalIgnoreCase)
+            && (unitRef.Equals("IMA", StringComparison.OrdinalIgnoreCase) || unitRef.Equals("IMB", StringComparison.OrdinalIgnoreCase));
+        if (canChooseHousekeeping && request.IsHousekeeping is null)
+            return BadRequest("กรุณาเลือกงานปกติหรืองานบ้านก่อนส่งคำขอ");
+        if (request.IsHousekeeping == true && !canChooseHousekeeping)
+            return BadRequest("งานบ้านใช้ได้เฉพาะฝ่าย PN แผนก PP หน่วยงาน IMA หรือ IMB");
         var unitName = await GetUnitName(unitRef) ?? request.UnitName.Trim();
         var header = new StockHeader
         {
@@ -156,6 +163,7 @@ public sealed class RequisitionsController(
             DocType = RequisitionDocType,
             EmployeeId = requester,
             IsUrgent = request.IsUrgent,
+            IsHousekeeping = request.IsHousekeeping ?? false,
             Remark = BuildRemark(request.Department, request.Remark, request.RequesterName),
             RequesterName = request.RequesterName.Trim(),
             Status = RequisitionStatuses.AwaitingApproval,
@@ -340,6 +348,7 @@ public sealed class RequisitionsController(
             EmployeeId = request.EmployeeId.ToString(),
             Remark = requisition.Division,
             SourceRequisitionId = requisition.HeaderId,
+            IsHousekeeping = requisition.IsHousekeeping,
             Status = StockHeaderStatuses.Completed,
             TransactionDate = DateTime.Now,
         };
@@ -749,6 +758,7 @@ public sealed class RequisitionsController(
             EmployeeName = requesterName ?? employee?.EmployeeName ?? header.EmployeeId,
             RequesterName = requesterName ?? employee?.EmployeeName ?? header.EmployeeId,
             IsUrgent = header.IsUrgent,
+            IsHousekeeping = header.IsHousekeeping,
             Status = RequisitionStatuses.GetName(header.Status),
             StatusId = header.Status,
             TotalItems = header.Details.Count,

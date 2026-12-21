@@ -74,6 +74,7 @@ function normalizeRequisition(row) {
     employeeName: row.employeeName ?? row.EmployeeName ?? '',
     headerId: row.headerId ?? row.HeaderId ?? '',
     isUrgent,
+    isHousekeeping: Boolean(row.isHousekeeping ?? row.IsHousekeeping ?? false),
     items,
     productSummary,
     remark: row.remark ?? row.Remark ?? '',
@@ -952,6 +953,7 @@ function ApprovalsPage() {
                 </Alert>
               ) : null}
               {selectedRow.remark ? <Alert severity="info">{selectedRow.remark}</Alert> : null}
+              {selectedRow.isHousekeeping ? <Alert severity="info">ประเภทงาน: งานบ้าน</Alert> : null}
               {selectedRow.backlogReason ? <Alert severity="warning">เหตุผลที่ยังไม่จ่าย: {selectedRow.backlogReason}</Alert> : null}
               <Alert severity="info">
                 {selectedRow.statusId === 10

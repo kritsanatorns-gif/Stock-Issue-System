@@ -591,6 +591,9 @@ namespace StockIssueSystem.Api.Migrations
                         .HasColumnType("nvarchar(500)")
                         .HasDefaultValue("");
 
+                    b.Property<int?>("SourceReceiveDetailId")
+                        .HasColumnType("int");
+
                     b.Property<int?>("SourceRequisitionDetailId")
                         .HasColumnType("int");
 
@@ -636,6 +639,13 @@ namespace StockIssueSystem.Api.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("");
 
+                    b.Property<string>("SourceReceiveNo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("CreateBy")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -671,6 +681,9 @@ namespace StockIssueSystem.Api.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<bool>("HasVatSnapshot")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsHousekeeping")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsUrgent")

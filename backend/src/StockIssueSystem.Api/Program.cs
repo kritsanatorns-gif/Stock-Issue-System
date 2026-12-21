@@ -503,6 +503,9 @@ static async Task EnsureStockHeaderCancelNumbers(WebApplication app)
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
     await dbContext.Database.ExecuteSqlRawAsync("""
+        IF COL_LENGTH(N'dbo.StockHeader', N'SourceReceiveNo') IS NULL
+            ALTER TABLE dbo.StockHeader ADD SourceReceiveNo nvarchar(30) NOT NULL
+                CONSTRAINT DF_StockHeader_SourceReceiveNo DEFAULT N'';
         IF COL_LENGTH(N'dbo.StockHeader', N'CancelNo') IS NULL
         BEGIN
             ALTER TABLE dbo.StockHeader
@@ -520,8 +523,13 @@ static async Task EnsureStockHeaderCancelNumbers(WebApplication app)
                     PARTITION BY CONVERT(date, TransactionDate)
                     ORDER BY HeaderId
                 ) AS SequenceNo
-            FROM dbo.StockHeader
+            FROM dbo.StockHeader AS candidate
             WHERE Status IN (4, 5)
+              AND NOT EXISTS (
+                  SELECT 1 FROM dbo.StockHeader AS reversal
+                  WHERE candidate.DocType = N'RECEIVE' AND reversal.DocType = N'RECEIVE_RETURN'
+                    AND reversal.SourceReceiveNo = COALESCE(NULLIF(candidate.ReceiveNo, N''), CONVERT(nvarchar(30), candidate.HeaderId))
+              )
         )
         UPDATE header
         SET CancelNo = CONCAT(
@@ -715,12 +723,18 @@ static async Task EnsureStockHeaderBacklogReasonColumn(WebApplication app)
     await using var scope = app.Services.CreateAsyncScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await dbContext.Database.ExecuteSqlRawAsync("""
+        IF COL_LENGTH(N'dbo.StockDetail', N'SourceReceiveDetailId') IS NULL
+            ALTER TABLE dbo.StockDetail ADD SourceReceiveDetailId int NULL
+                CONSTRAINT FK_StockDetail_SourceReceive REFERENCES dbo.StockDetail(DetailId);
         IF COL_LENGTH(N'dbo.StockHeader', N'BacklogReason') IS NULL
             ALTER TABLE dbo.StockHeader ADD BacklogReason nvarchar(500) NOT NULL
                 CONSTRAINT DF_StockHeader_BacklogReason DEFAULT N'';
         IF COL_LENGTH(N'dbo.StockHeader', N'DenialReason') IS NULL
             ALTER TABLE dbo.StockHeader ADD DenialReason nvarchar(500) NOT NULL
                 CONSTRAINT DF_StockHeader_DenialReason DEFAULT N'';
+        IF COL_LENGTH(N'dbo.StockHeader', N'IsHousekeeping') IS NULL
+            ALTER TABLE dbo.StockHeader ADD IsHousekeeping bit NOT NULL
+                CONSTRAINT DF_StockHeader_IsHousekeeping DEFAULT 0;
         """);
 }
 

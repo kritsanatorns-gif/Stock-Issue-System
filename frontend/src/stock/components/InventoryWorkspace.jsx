@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 import { memo, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { getStockReceiveError } from '../../utils/stockReceiveError'
+import { isHousekeepingEligible } from '../../utils/housekeeping'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import Swal from 'sweetalert2'
@@ -51,6 +52,7 @@ import {
   getProductFavorites,
   getProducts,
   getUnits,
+  getVatSetting,
   getSuppliers,
   saveProductFavorite,
   updateSupplier,
@@ -271,6 +273,7 @@ function InventoryWorkspace({ mode }) {
   const [allSuppliers, setAllSuppliers] = useState([])
   const [poInvoiceNo, setPoInvoiceNo] = useState('')
   const [receiveDate, setReceiveDate] = useState(getThailandTodayInputValue)
+  const [receiveVatRate, setReceiveVatRate] = useState('7')
   const [receiveSupplierId, setReceiveSupplierId] = useState('')
   const [supplierSearchText, setSupplierSearchText] = useState('')
   const [isSupplierDialogOpen, setIsSupplierDialogOpen] = useState(false)
@@ -311,6 +314,7 @@ function InventoryWorkspace({ mode }) {
   const [issueDivision, setIssueDivision] = useState('')
   const [issueDepartmentCode, setIssueDepartmentCode] = useState('')
   const [issueRequestType, setIssueRequestType] = useState('')
+  const [isHousekeeping, setIsHousekeeping] = useState(null)
   const isIssueUrgent = issueRequestType === 'urgent'
   const [issueUrgentRemark, setIssueUrgentRemark] = useState('')
   const [issueUrgentTouched, setIssueUrgentTouched] = useState(false)
@@ -337,6 +341,20 @@ function InventoryWorkspace({ mode }) {
     return [...new Set(names.map((name) => String(name ?? '').trim()).filter(Boolean))]
   }, [categoryOptions, inventoryItems])
   const receiveSubtotal = selectedItems.reduce((sum, item) => sum + Math.round(toPositiveNumber(item.unitCost) * 100), 0) / 100
+  const validReceiveVat = /^(?:\d{1,3})(?:\.\d{1,2})?$/.test(receiveVatRate)
+    && Number(receiveVatRate) <= 100
+  const receiveVat = selectedItems.reduce(
+    (sum, item) => sum + Math.round(toPositiveNumber(item.unitCost) * Number(receiveVatRate || 0)),
+    0,
+  ) / 100
+  useEffect(() => {
+    if (mode !== 'receive' || !receiveDate) return undefined
+    let active = true
+    getVatSetting(`${receiveDate.slice(0, 7)}-01`)
+      .then((setting) => { if (active) setReceiveVatRate(String(setting.vatRate ?? 7)) })
+      .catch(() => { if (active) toast.error('โหลดค่า VAT ไม่สำเร็จ กรุณาตรวจสอบอัตรา VAT') })
+    return () => { active = false }
+  }, [mode, receiveDate])
   const money = (value) => Number(value).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const productFormImageUrl = productForm.imagePreview || getImageUrl(productForm.imageName)
   const productFormConversionQty = shouldUseSameUnitConversion(productForm.receiveUnit, productForm.issueUnit)
@@ -561,6 +579,7 @@ function InventoryWorkspace({ mode }) {
 
     try {
       const requester = await getHrEmployee(normalizedEmployeeId)
+      setIsHousekeeping(null)
       await selectRequesterDepartment(
         requester.division ?? requester.Division ?? '',
         requester.department ?? requester.Department ?? '',
@@ -1315,6 +1334,7 @@ function InventoryWorkspace({ mode }) {
     division: mode === 'issue' ? issueDepartment.trim() : '',
     documentNo,
     poInvoiceNo: mode === 'receive' ? poInvoiceNo.trim() : '',
+    vatRate: mode === 'receive' ? Number(receiveVatRate) : null,
     employeeId,
     employeeName,
     supplierId: mode === 'receive' && receiveSupplierId ? Number(receiveSupplierId) : null,
@@ -1338,6 +1358,10 @@ function InventoryWorkspace({ mode }) {
   })
 
   const handleSubmitTransaction = async () => {
+    if (mode === 'receive' && !validReceiveVat) {
+      toast.error('กรุณากรอก VAT ระหว่าง 0 ถึง 100 และทศนิยมไม่เกิน 2 ตำแหน่ง')
+      return
+    }
     if (mode === 'receive' && receiveDate > getThailandTodayInputValue()) {
       toast.error('วันที่รับเข้าต้องไม่เกินวันนี้')
       return
@@ -1430,6 +1454,7 @@ function InventoryWorkspace({ mode }) {
         division: issueDepartment.trim(),
         employeeId: Number(requesterEmployeeId),
         isUrgent: isIssueUrgent,
+        isHousekeeping: isHousekeepingEligible(issueDivision, issueDepartment, requesterUnitRef) && isHousekeeping,
         requesterName: safeRequesterName,
         unitName: requesterUnitName,
         unitRef: requesterUnitRef,
@@ -1457,6 +1482,7 @@ function InventoryWorkspace({ mode }) {
       setRequesterEmployeeId('')
       setPendingDepartmentToCreate('')
       setIssueRequestType('')
+      setIsHousekeeping(null)
       setIssueUrgentRemark('')
       setIssueUrgentTouched(false)
       await loadInventoryItems()
@@ -1789,11 +1815,11 @@ function InventoryWorkspace({ mode }) {
           </Stack>
         </Grid>
 
-        <Grid className="inventory-workspace__side-column" size={{ xs: 12, lg: 5 }}>
-          <Stack spacing={2}>
+        <Grid className={`inventory-workspace__side-column${mode === 'receive' ? ' inventory-workspace__side-column--receive' : ''}`} size={{ xs: 12, lg: 5 }}>
+          <Stack className="inventory-workspace__side-stack" spacing={2}>
             <Card className="inventory-workspace__panel-card" elevation={0} sx={{ overflow: 'visible' }}>
-              <CardContent sx={{ p: 2 }}>
-                <Stack spacing={1.5}>
+              <CardContent className="inventory-workspace__side-content" sx={{ p: 2 }}>
+                <Stack className="inventory-workspace__side-body" spacing={1.5}>
                   <Stack className="inventory-workspace__selected-header" direction="row">
                     <Typography sx={{ color: '#111827', fontSize: 15, fontWeight: 800 }}>
                       {config.sideTitle}
@@ -1828,6 +1854,15 @@ function InventoryWorkspace({ mode }) {
                       <Typography sx={{ color: '#64748b', fontSize: 12, mb: isIssueUrgent ? 1 : 0 }}>
                         เลือกเบิกด่วนเฉพาะกรณีที่ต้องการให้จัดของก่อนรายการทั่วไป
                       </Typography>
+                      {isHousekeepingEligible(issueDivision, issueDepartment, requesterUnitRef) ? (
+                        <Box sx={{ mt: 1 }}>
+                          <Typography sx={{ fontWeight: 900 }}>ประเภทงานสำหรับรายงาน *</Typography>
+                          <RadioGroup row value={isHousekeeping === null ? '' : isHousekeeping ? 'housekeeping' : 'normal'} onChange={(event) => setIsHousekeeping(event.target.value === 'housekeeping')}>
+                            <FormControlLabel control={<Radio size="small" />} label="งานปกติ" value="normal" />
+                            <FormControlLabel control={<Radio size="small" />} label="งานบ้าน" value="housekeeping" />
+                          </RadioGroup>
+                        </Box>
+                      ) : null}
                       {isIssueUrgent ? (
                         <TextField
                           error={issueUrgentTouched && !issueUrgentRemark.trim()}
@@ -2163,6 +2198,23 @@ function InventoryWorkspace({ mode }) {
                     </Stack>
                   )}
 
+                  {mode === 'receive' && (
+                    <Stack spacing={1}>
+                      <TextField
+                        label="VAT (%)"
+                        type="number"
+                        size="small"
+                        value={receiveVatRate}
+                        onChange={(event) => setReceiveVatRate(event.target.value)}
+                        error={!validReceiveVat}
+                        helperText={!validReceiveVat ? 'กรอก 0–100 ทศนิยมไม่เกิน 2 ตำแหน่ง' : 'อัตรา VAT สำหรับใบรับเข้านี้'}
+                        slotProps={{ htmlInput: { min: 0, max: 100, step: 0.01 } }}
+                      />
+                      <Typography>ราคารวมก่อน VAT: <strong>{money(receiveSubtotal)} บาท</strong></Typography>
+                      <Typography>VAT: <strong>{money(receiveVat)} บาท</strong></Typography>
+                      <Typography>ราคารวม VAT: <strong>{money(receiveSubtotal + receiveVat)} บาท</strong></Typography>
+                    </Stack>
+                  )}
                   <Alert severity={mode === 'issue' ? 'info' : 'warning'}>
                     {mode === 'issue'
                       ? 'ต้นทุนของใบเบิกคำนวณจากล็อต FIFO ที่ตัดจริงหลังยืนยันรายการ'
@@ -2170,7 +2222,7 @@ function InventoryWorkspace({ mode }) {
                   </Alert>
 
                   <Button
-                    disabled={!canSubmit}
+                    disabled={!canSubmit || (mode === 'receive' && !validReceiveVat)}
                     startIcon={<CheckSquare size={18} />}
                     sx={{ minHeight: 44, fontWeight: 800 }}
                     variant="contained"
@@ -2183,6 +2235,11 @@ function InventoryWorkspace({ mode }) {
                           confirmButtonText: 'ตกลง',
                           customClass: { container: 'stock-swal-container' },
                         })
+                        return
+                      }
+
+                      if (mode === 'issue' && isHousekeepingEligible(issueDivision, issueDepartment, requesterUnitRef) && isHousekeeping === null) {
+                        Swal.fire({ title: 'กรุณาเลือกประเภทงาน', text: 'กรุณาเลือกงานปกติหรืองานบ้านก่อนส่งคำขอ', icon: 'warning', confirmButtonText: 'ตกลง', customClass: { container: 'stock-swal-container' } })
                         return
                       }
 
@@ -2262,7 +2319,7 @@ function InventoryWorkspace({ mode }) {
           <Typography sx={{ color: '#475569', fontSize: 14 }}>
             จำนวนรายการทั้งหมด <strong>{selectedItems.length.toLocaleString('th-TH')}</strong> รายการ
           </Typography>
-          {mode === 'receive' && <Typography>ราคาซื้อรวม: {money(receiveSubtotal)} บาท</Typography>}
+          {mode === 'receive' && <Typography>ราคาซื้อรวม {money(receiveSubtotal)} บาท · VAT {receiveVatRate}% · รวม VAT {money(receiveSubtotal + receiveVat)} บาท</Typography>}
           {mode === 'issue' ? (
             <Stack spacing={0.5}>
               <Typography sx={{ color: '#475569', fontSize: 14 }}>

@@ -2,6 +2,8 @@ namespace StockIssueSystem.Api.Models.DTOs;
 
 public sealed class StockIssueDto
 {
+    public string SourceReceiveNo { get; set; } = string.Empty;
+    public bool IsHousekeeping { get; set; }
     public decimal VatRate { get; set; }
     public decimal VatAmount { get; set; }
     public decimal PurchaseSubtotal { get; set; }

@@ -27,6 +27,7 @@ import { getProductImageUrl as getImageUrl } from '../../api/productImageUrl'
 import { useRequestAuthStore } from '../../store/requestAuthStore'
 import { formatDisplayDateTime } from '../../utils/dateUtils'
 import { normalizeWholeNumberInput } from '../../utils/inputGuards'
+import { isHousekeepingEligible } from '../../utils/housekeeping'
 import { printHistorySlip } from './RequestHistoryPage'
 
 function normalizeProduct(row) {
@@ -246,9 +247,9 @@ async function getCarryOverBacklogItems({ currentHeaderId, department, employeeI
   }
 }
 
-function printRequestSlip({ employeeId, department, division = '', isUrgent = false, items, remark, requesterName, requestNo = '', unitRef = '', unitName = '' }) {
+function printRequestSlip({ employeeId, department, division = '', isUrgent = false, isHousekeeping = false, items, remark, requesterName, requestNo = '', unitRef = '', unitName = '' }) {
   printHistorySlip({
-    department, division, isUrgent, requestNo,
+    department, division, isUrgent, isHousekeeping, requestNo,
     createdAt: new Date(),
     employeeId,
     employeeName: requesterName,
@@ -279,6 +280,7 @@ function RequestPage() {
   const submittingRef = useRef(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [requestType, setRequestType] = useState('')
+  const [isHousekeeping, setIsHousekeeping] = useState(null)
   const isUrgent = requestType === 'urgent'
   const [urgentRemark, setUrgentRemark] = useState('')
   const [urgentTouched, setUrgentTouched] = useState(false)
@@ -292,6 +294,7 @@ function RequestPage() {
   const division = getEmployeeValue(employee, ['division', 'Division'], '')
   const unitRef = getEmployeeValue(employee, ['unitRef', 'UnitRef'], '')
   const unitName = getEmployeeValue(employee, ['unitName', 'UnitName'], '')
+  const canChooseHousekeeping = isHousekeepingEligible(division, department, unitRef)
   const isSessionActive = isAuthenticated && expiresAt && expiresAt > Date.now()
   
   useEffect(() => {
@@ -327,12 +330,16 @@ function RequestPage() {
     [products],
   )
 
+  // จำนวนที่พิมพ์เปลี่ยนบ่อย แต่รายชื่อสินค้าที่เลือกยังเหมือนเดิม
+  const selectedProductIdsKey = JSON.stringify(selectedItems.map((item) => item.productId))
+  const selectedProductIds = useMemo(() => new Set(JSON.parse(selectedProductIdsKey)), [selectedProductIdsKey])
+
   const handleToggleItem = useCallback((product) => {
     if (product.pendingOpeningQty > 0) {
       Swal.fire('ยังเบิกไม่ได้', `สินค้านี้มียอดรอต้นทุน ${product.pendingOpeningQty} ${product.issueUnit} กรุณาให้เจ้าหน้าที่คลังยืนยันต้นทุนก่อน`, 'warning')
       return
     }
-    if (!selectedItems.some((item) => item.productId === product.productId) && selectedItems.length >= MAX_ITEMS_PER_REQUEST) {
+    if (!selectedProductIds.has(product.productId) && selectedProductIds.size >= MAX_ITEMS_PER_REQUEST) {
       Swal.fire('ครบจำนวนรายการแล้ว', `ใบเบิกหนึ่งใบเลือกได้ไม่เกิน ${MAX_ITEMS_PER_REQUEST} รายการสินค้า`, 'warning')
       return
     }
@@ -349,7 +356,7 @@ function RequestPage() {
         },
       ]
     })
-  }, [selectedItems])
+  }, [selectedProductIds])
 
   if (!isSessionActive) {
     return <Navigate to="/request-login" replace />
@@ -423,6 +430,11 @@ function RequestPage() {
       return
     }
 
+    if (canChooseHousekeeping && isHousekeeping === null) {
+      Swal.fire('กรุณาเลือกประเภทงาน', 'กรุณาเลือกงานปกติหรืองานบ้านก่อนส่งคำขอ', 'warning')
+      return
+    }
+
     if (isUrgent && !urgentRemark.trim()) {
       setUrgentTouched(true)
       Swal.fire('กรุณาระบุเหตุผลเบิกด่วน', 'ถ้าเลือกเบิกด่วน ต้องใส่เหตุผลเพื่อให้ HR จัดลำดับงานได้ถูกต้อง', 'warning')
@@ -455,6 +467,7 @@ function RequestPage() {
         unitName,
         employeeId,
         isUrgent,
+        isHousekeeping: canChooseHousekeeping && isHousekeeping,
         requesterName,
         remark: '',
         urgentRemark: isUrgent ? urgentRemark.trim() : '',
@@ -485,6 +498,7 @@ function RequestPage() {
       if (printResult.isConfirmed) {
         printRequestSlip({
             employeeId,
+          isHousekeeping: canChooseHousekeeping && isHousekeeping,
           department,
           division,
           isUrgent,
@@ -616,7 +630,7 @@ function RequestPage() {
                   </TextField>
                 </Grid>
               </Grid>
-              <RequestProductGrid products={filteredProducts} selectedItems={selectedItems} onToggleItem={handleToggleItem} />
+              <RequestProductGrid products={filteredProducts} selectedProductIds={selectedProductIds} onToggleItem={handleToggleItem} />
             </CardContent>
           </Card>
         </Grid>
@@ -668,6 +682,15 @@ function RequestPage() {
                   <Typography sx={{ color: '#64748b', fontSize: 12, mb: isUrgent ? 1 : 0 }}>
                     เลือกเบิกด่วนเฉพาะกรณีที่ต้องการให้ HR จัดของก่อนรายการทั่วไป
                   </Typography>
+                  {canChooseHousekeeping ? (
+                    <Box sx={{ mt: 1 }}>
+                      <Typography sx={{ fontWeight: 900 }}>ประเภทงานสำหรับรายงาน *</Typography>
+                      <RadioGroup row value={isHousekeeping === null ? '' : isHousekeeping ? 'housekeeping' : 'normal'} onChange={(event) => setIsHousekeeping(event.target.value === 'housekeeping')}>
+                        <FormControlLabel control={<Radio />} label="งานปกติ" value="normal" />
+                        <FormControlLabel control={<Radio />} label="งานบ้าน" value="housekeeping" />
+                      </RadioGroup>
+                    </Box>
+                  ) : null}
                   {isUrgent ? (
                     <TextField
                       error={urgentTouched && !urgentRemark.trim()}
@@ -753,7 +776,7 @@ export default RequestPage
 
 
 // ไม่วาดการ์ดสินค้าทั้งหมดซ้ำเมื่อพิมพ์เหตุผลเบิกด่วนหรือแก้ข้อมูลแบบฟอร์ม
-const RequestProductGrid = memo(function RequestProductGrid({ products, selectedItems, onToggleItem }) {
+const RequestProductGrid = memo(function RequestProductGrid({ products, selectedProductIds, onToggleItem }) {
   return (products.length > 0 ? (
                 <Box
                   sx={{
@@ -770,7 +793,7 @@ const RequestProductGrid = memo(function RequestProductGrid({ products, selected
                 >
                   {products.map((product) => {
                     const imageUrl = getImageUrl(product.imageName)
-                    const isSelected = selectedItems.some((item) => item.productId === product.productId)
+                    const isSelected = selectedProductIds.has(product.productId)
                     const stockStatus = getStockStatus(product)
                     const isIssueBlocked = product.pendingOpeningQty > 0
 

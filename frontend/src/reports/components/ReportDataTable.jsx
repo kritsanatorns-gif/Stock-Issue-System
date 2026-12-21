@@ -14,10 +14,18 @@ function isReversedStatus(status) {
 }
 
 function getDocumentTypeChipProps(row) {
+  if (row.documentType === 'RECEIVE_RETURN') {
+    return { color: 'error', label: 'ถอยยอดรับเข้า' }
+  }
+
+  if (row.documentType === 'RECEIVE' && !row.cancelNo) {
+    return { color: 'success', label: 'รับเข้า' }
+  }
+
   if (isReversedStatus(row.status)) {
     return {
       color: 'error',
-      label: row.documentType === 'RECEIVE' ? 'ถอยยอด/รับเข้า' : 'ถอยยอด/ใบเบิก',
+      label: row.documentType === 'RECEIVE' ? 'ถอยยอดรับเข้า' : 'ถอยยอด/ใบเบิก',
     }
   }
 
